@@ -157,7 +157,25 @@ Le dépôt contient un dossier par semaine, avec le compte rendu (PDF et source 
 
 \subsection{Répartition des tâches}
 
-Nous avons choisi de travailler ensemble sur chaque partie : montage, programmes, tableau de bord, mesures et rédaction. Eya Manaa et Mariem El Fahem sont donc responsables de l'ensemble du projet.
+Les parties techniques ont un responsable. La communication, les mesures et les livrables finaux sont communs.
+
+\begin{table}[H]
+  \centering
+  \caption{Responsable de chaque partie}
+  \begin{tabularx}{\linewidth}{@{}P{5.2cm}YP{3.6cm}@{}}
+    \toprule
+    \textbf{Partie} & \textbf{Contenu} & \textbf{Responsable} \\
+    \midrule
+    Montage et câblage & ESP32, MPU6050, ventilateur, fixation & Mariem El Fahem \\
+    Programme de l'ESP32 & Mesure à 1\,kHz, FFT, détection embarquée & Mariem El Fahem \\
+    Communication & Wi-Fi, MQTT, flux Adafruit IO & Les deux \\
+    Données et IA & Collecte, entraînement, choix du seuil & Eya Manaa \\
+    Tableau de bord & Page web, historique, commandes & Eya Manaa \\
+    Campagne de mesures & Essais, résultats bruts, analyse & Les deux \\
+    Livrables finaux & Rapport, poster, vidéo & Les deux \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
 
 \begin{thebibliography}{9}\raggedright
   \bibitem{esp32} Espressif, \emph{ESP32 Series Datasheet}. \url{https://documentation.espressif.com/esp32_datasheet_en.html}
