@@ -1,0 +1,184 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=2cm,top=2.2cm,bottom=2.2cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx,float,xcolor,enumitem,textcomp}
+\usepackage{caption}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{listings}
+\usepackage{titling,sectsty}
+\usepackage{hyperref}
+\definecolor{bleufonce}{RGB}{0,51,120}
+\hypersetup{colorlinks=true,linkcolor=bleufonce,citecolor=bleufonce,urlcolor=bleufonce}
+\allsectionsfont{\color{bleufonce}}
+\setlength{\droptitle}{-1.6cm}
+\predate{\begin{center}\normalsize}\postdate{\par\end{center}\vspace{-0.6cm}}
+
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+\frenchsetup{StandardLists=true,og=«,fg=»}
+\setlist[itemize]{label=\textbullet,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{itemsep=2pt,topsep=3pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.15}
+\lstset{basicstyle=\ttfamily\footnotesize,frame=single,framerule=0.4pt,columns=fullflexible,keepspaces=true,
+  keywordstyle=\color{bleufonce}\bfseries,commentstyle=\color{green!40!black},captionpos=b,aboveskip=8pt,belowskip=6pt}
+\renewcommand{\lstlistingname}{Extrait}
+\AtBeginDocument{\renewcommand{\tablename}{Tableau}\renewcommand{\figurename}{Figure}}
+
+\title{Compte rendu S4\\[4pt] Plateforme : stockage, tableau de bord et commandes\\[8pt]
+  \large Détection d'anomalies sur un mini-ventilateur par TinyML (sujet n\textsuperscript{o}\,9)}
+\author{Eya Manaa \and Mariem El Fahem}
+\date{26 décembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Adafruit IO stocke les mesures. Notre page web montre l'état du ventilateur, explique la décision de l'ESP32, garde l'historique et permet d'envoyer deux commandes. L'historique et les commandes ont été essayés avec la vraie carte le 26 décembre 2026 : \textbf{762 mesures sur 762} relues après un rechargement de la page, et \textbf{12 commandes sur 12} appliquées par l'ESP32.
+\end{abstract}
+\section{Tableau de bord}
+
+\begin{figure}[H]
+  \centering\small
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_demarrage.png}\\[2pt]
+    (a) Démarrage : le ventilateur prend sa vitesse (26 déc.)
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_normal.png}\\[2pt]
+    (b) Normal (25 déc.)
+  \end{minipage}
+
+  \vspace{7pt}
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_anomalie.png}\\[2pt]
+    (c) Anomalie : fréquence au-dessus de la limite (25 déc.)
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_arrete.png}\\[2pt]
+    (d) Anomalie : ventilateur arrêté, ou presque (25 déc.)
+  \end{minipage}
+
+  \vspace{7pt}
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_pause.png}\\[2pt]
+    (e) En pause, sur commande de la page (26 déc.)
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_absente.png}\\[2pt]
+    (f) Carte absente : plus aucun message (26 déc.)
+  \end{minipage}
+  \caption{Les états affichés par la page web, captures réelles des 25 et 26 décembre 2026. La mention « reçu il y a » donne l'âge du dernier message.}
+\end{figure}
+
+La couleur et le mot donnent l'état d'un coup d'œil : bleu pour « Normal », rouge pour « Anomalie ». Un septième affichage, « défaut du capteur », est programmé mais n'a pas été provoqué. Quand la rotation n'est plus détectée sur deux messages de suite, l'hélice dessinée sur la page se fige et le texte indique que le ventilateur est arrêté, ou presque. Après 20\,s sans message, la page est programmée pour afficher « Carte absente », en gris, et effacer les valeurs : elle ne laisse pas croire que tout va bien.
+
+\begin{table}[H]
+  \centering
+  \caption{Parties de la page}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}Y@{}}
+    \toprule
+    \textbf{Partie} & \textbf{Ce qu'elle montre} \\
+    \midrule
+    État actuel & État, indice d'anomalie, fréquence dominante et intensité \\
+    Spectre des vibrations & 32 bandes de fréquence, comparées à la limite normale apprise \\
+    Pourquoi cette décision & Les trois critères de détection et leur limite \\
+    Historique de l'indice & 5 minutes, 1 heure ou 24 heures \\
+    Journal des alertes & Début, critère dépassé et durée de chaque anomalie \\
+    Commandes & Pause ou reprise, et seuil d'alerte \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.9\linewidth]{captures/reel_spectre.png}
+  \caption{Spectre et critères de décision, \textbf{mesures réelles} du 26 décembre 2026, à l'état normal. Toutes les barres restent sous la limite apprise (pointillés).}
+\end{figure}
+
+\section{Stockage}
+
+Adafruit IO conserve chaque flux pendant 30 jours avec l'offre gratuite \cite{aio}. À l'ouverture, la page relit l'historique par l'interface HTTP d'Adafruit IO, puis reçoit les nouvelles mesures en direct par MQTT \cite{aiomqtt}.
+
+Nous gardons deux niveaux de détail. Le flux \texttt{ventilateur-mesures} contient tout, toutes les 4\,s, pour analyser les dernières minutes. Le flux \texttt{ventilateur-indice} contient une valeur par minute, pour tracer rapidement 24 heures. Un bouton copie aussi les mesures au format CSV.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\linewidth]{captures/reel_historique.png}
+  \caption{Historique d'une heure, relu depuis Adafruit IO le 26 décembre 2026. Au début, la carte démarre. De 17\,h\,18 à 17\,h\,20, la rotation est vraiment tombée, mais l'origine n'a pas été notée.}
+\end{figure}
+
+\textbf{Essai.} Nous avons exporté les mesures, rechargé la page, puis exporté de nouveau. Les 762 mesures déjà enregistrées sont revenues avec les mêmes valeurs. La page était de nouveau en direct après 3,3\,s.
+
+\section{Commandes}
+
+\begin{table}[H]
+  \centering
+  \caption{Commandes envoyées à l'ESP32}
+  \begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}lY@{}}
+    \toprule
+    \textbf{Commande} & \textbf{Message} & \textbf{Effet} \\
+    \midrule
+    Pause ou reprise & \texttt{\{"surveillance":false\}} & L'ESP32 continue de mesurer, mais ne déclenche plus d'alerte \\
+    Seuil d'alerte & \texttt{\{"seuil":1.25\}} & Rend la détection plus ou moins sensible, entre 0,5 et 2 \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.86\linewidth]{captures/reel_commandes_seuil.png}
+  \caption{Journal des alertes et commandes, le 26 décembre 2026. Le seuil 1,25 est « Reçu et appliqué par l'ESP32 ».}
+\end{figure}
+
+L'ESP32 refuse un seuil hors de ces limites. Il renvoie ensuite le réglage appliqué dans son message suivant : c'est l'accusé de réception. Sans réponse après 15\,s, la page prévient l'utilisateur.
+
+Le ventilateur est branché directement sur le 5\,V. Le tableau de bord ne peut donc pas l'arrêter.
+
+\section{Essais avec la carte}
+
+\begin{table}[H]
+  \centering
+  \caption{Résultats des essais du 26 décembre 2026, avec la carte et Adafruit IO}
+  \begin{tabularx}{\linewidth}{@{}P{5.4cm}P{3.6cm}Y@{}}
+    \toprule
+    \textbf{Fonction} & \textbf{Réussite} & \textbf{Temps mesuré} \\
+    \midrule
+    Relecture de l'historique & 762 mesures sur 762 & Page en direct après 3,3\,s \\
+    Pause et reprise & 6 commandes sur 6 & 1,4 à 2,2\,s entre le clic et l'ESP32 \\
+    Changement du seuil & 6 commandes sur 6 & 2,6 à 6,3\,s entre le clic et la confirmation \\
+    Réception des mesures & 151 messages en 10\,min & Un message toutes les 4,0\,s (médiane), 5,0\,s au plus \\
+    Délai de la carte à la page & 51 messages comparés & 0,5\,s (médiane), 1,1\,s au plus \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+La confirmation du seuil arrive avec le message suivant de la carte : son temps comprend cette attente, jusqu'à 4\,s environ. Le délai de la carte à la page commence à la fin du calcul ; il faut ajouter environ 0,5\,s pour mesurer une fenêtre. Trois essais par commande donnent un ordre de grandeur, pas une statistique.
+
+Les écarts de 4 à 11\,s observés en S3 ne se sont pas reproduits. Leur cause reste inconnue.
+
+\section{Limites}
+
+\begin{itemize}
+  \item \textbf{Alertes brèves :} trois alertes de 3\,s au plus sont apparues en 30\,min environ (17\,h\,26, 17\,h\,32 et 17\,h\,50), sans cause connue. La campagne de mesures (S6) devra les étudier.
+  \item \textbf{Coupure du Wi-Fi :} la reconnexion automatique est programmée, mais pas encore essayée.
+  \item \textbf{Type de panne :} la page signale une anomalie et le critère dépassé, mais ne nomme pas la panne.
+  \item \textbf{Arrêt ou ralentissement :} un arrêt et un fort ralentissement ont des vibrations proches. La page affiche donc « arrêté, ou presque ».
+  \item \textbf{Durée de stockage :} au-delà de 30 jours, il faut exporter les mesures.
+  \item \textbf{Dépendance à Internet :} sans connexion, l'ESP32 est conçu pour continuer à détecter, mais la page ne reçoit plus rien.
+\end{itemize}
+
+\begin{thebibliography}{9}\raggedright
+  \bibitem{aio} Adafruit, \emph{Welcome to Adafruit IO}. \url{https://learn.adafruit.com/welcome-to-adafruit-io}
+  \bibitem{aiomqtt} Adafruit, \emph{Adafruit IO MQTT API}. \url{https://io.adafruit.com/api/docs/mqtt}
+\end{thebibliography}
+
+\end{document}

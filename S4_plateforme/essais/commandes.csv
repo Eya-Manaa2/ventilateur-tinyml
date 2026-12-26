@@ -1,0 +1,13 @@
+commande,clic,serie_heure,serie_etat,serie_delai_s,message_heure,message_delai_s,messages_conformes,accuse_heure,accuse_texte,etat_message
+pause 1,17:39:54.258,17:39:56.093,PAUSE,1.83,17:39:56.462,2.2,8,17:39:56.476,Reçu et appliqué par l'ESP32.,PAUSE
+reprise 1,17:40:27.680,17:40:29.628,NORMAL,1.95,17:40:30.538,2.86,8,17:40:30.551,Reçu et appliqué par l'ESP32.,NORMAL
+pause 2,17:40:59.634,17:41:01.008,PAUSE,1.37,17:41:01.468,1.83,7,17:41:01.485,Reçu et appliqué par l'ESP32.,PAUSE
+reprise 2,17:41:29.641,17:41:31.840,NORMAL,2.2,17:41:33.440,3.8,7,17:41:33.449,Reçu et appliqué par l'ESP32.,NORMAL
+pause 3,17:41:59.657,17:42:01.587,PAUSE,1.93,17:42:02.071,2.41,7,17:42:02.087,Reçu et appliqué par l'ESP32.,PAUSE
+reprise 3,17:42:29.671,17:42:31.344,NORMAL,1.67,17:42:33.969,4.3,7,17:42:33.986,Reçu et appliqué par l'ESP32.,NORMAL
+"seuil 1,25 1",17:42:59.690,,,,17:43:02.296,2.61,6,17:43:02.306,Reçu et appliqué par l'ESP32.,NORMAL
+"seuil 1,00 1",17:43:25.670,,,,17:43:30.487,4.82,6,17:43:30.510,Reçu et appliqué par l'ESP32.,NORMAL
+"seuil 1,25 2",17:43:51.595,,,,17:43:54.253,2.66,6,17:43:54.271,Reçu et appliqué par l'ESP32.,NORMAL
+"seuil 1,00 2",17:44:16.615,,,,17:44:22.926,6.31,5,17:44:22.935,Reçu et appliqué par l'ESP32.,NORMAL
+"seuil 1,25 3",17:44:41.626,,,,17:44:46.766,5.14,5,17:44:46.794,Reçu et appliqué par l'ESP32.,NORMAL
+"seuil 1,00 3",17:45:06.635,,,,17:45:10.794,4.16,6,17:45:10.810,Reçu et appliqué par l'ESP32.,NORMAL

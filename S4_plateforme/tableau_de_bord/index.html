@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Ventilateur sous surveillance</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#111416);--alt:light-dark(#eef0ee,#191d20);--ink:light-dark(#15191c,#eef1f2);--soft:light-dark(#566067,#a3adb3);--line:light-dark(#d5d9d8,#333a3f);--grid:light-dark(#e6e9e8,#262c30);--serie:light-dark(#1668b8,#4b9fe8);--mal:light-dark(#c4262b,#f0605f);--malfond:light-dark(#fbe3e2,#3f1c1e);--or:#e0b95c;--pcb:#0b5394;--pcb2:#0a4780}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,"Segoe UI",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3,p,dl,dd{margin:0}
+h1,h2,.gros{font-family:"Barlow Condensed","Arial Narrow",Arial,sans-serif;line-height:1.05}
+h2{font-size:32px;font-weight:600}
+.bande{padding:clamp(28px,4vw,56px) max(4vw,16px)}
+.in{max-width:1240px;margin:auto}
+button,input{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border:1.5px solid currentColor;border-radius:6px;background:none;cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible,summary:focus-visible,svg:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+button:disabled{opacity:.5;cursor:default}
+.ligne{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.entre{justify-content:space-between}
+.doux{color:var(--soft)}
+[hidden]{display:none!important}
+
+/* Le circuit : sa couleur est l'état du système */
+#circuit{background:var(--pcb);color:#fff;transition:background .5s;padding-top:18px;padding-bottom:22px}
+#circuit[data-e=ANOMALIE],#circuit[data-e=CAPTEUR]{--pcb:#ab1f26;--pcb2:#921820}
+#circuit[data-e=DEMARRAGE]{--pcb:#6b3488;--pcb2:#5b2a75}
+#circuit[data-e=PAUSE]{--pcb:#4d565c;--pcb2:#40484d}
+#circuit[data-e=ABSENT]{--pcb:#25292c;--pcb2:#1b1e20}
+#circuit button[aria-pressed=true]{background:#fff;color:#15191c;border-color:#fff}
+#circuit h1{font-size:22px;font-weight:600}
+.source{display:inline-flex;gap:8px;align-items:center;font-weight:600}
+#simule{background:var(--or);color:#15191c;padding:4px 10px;border-radius:4px}
+.scene{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,3vw,48px);align-items:center;margin:14px 0 18px}
+#etat{display:flex;align-items:center;gap:14px;font-size:clamp(52px,6.6vw,92px);font-weight:700}
+#etat svg{width:.74em;height:.74em;flex:none}
+#raison{font-size:19px;line-height:1.4;margin-top:10px;max-width:34em;min-height:2.8em}
+#depuis{margin-top:6px}
+.chiffres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:22px;border-top:2px solid #ffffffb0}
+.chiffres div{padding:10px 12px 0 0}
+.chiffres dt{font-size:15px}
+.chiffres dd{font-size:36px;font-weight:600}
+.chiffres small{font-size:18px;font-weight:500}
+.carte{position:relative;aspect-ratio:1000/690;background:var(--pcb2);border-radius:14px;transition:background .5s}
+.carte>svg{position:absolute;inset:0;width:100%;height:100%}
+.carte img{position:absolute;display:block}
+.fan{position:absolute;left:4%;top:10%;width:53%;aspect-ratio:900/875}
+.fan img{inset:0;width:100%;height:100%}
+.fan #helice{left:9.78%;top:6.06%;width:79.11%;height:auto;aspect-ratio:1;bottom:auto;right:auto}
+.fan.vibre{animation:vibre .11s linear infinite}
+@keyframes vibre{25%{transform:translate(1.5px,-1px)}75%{transform:translate(-1.5px,1px)}}
+.puce{position:absolute;font-size:15px;line-height:1.25}
+.puce b{display:block;font-weight:600}
+#lien .p{stroke-dasharray:5 34;animation:flux 1.3s linear infinite}
+@keyframes flux{to{stroke-dashoffset:-39}}
+#circuit[data-e=ABSENT] .p{animation:none;opacity:0}
+#essais{border-top:1px solid #ffffff70;padding-top:14px}
+
+/* Mesures */
+.deux{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:clamp(24px,4vw,56px)}
+.graphe{width:100%;height:270px;display:block;margin-top:14px;touch-action:pan-y}
+.graphe text{fill:var(--soft);font-size:13px;font-family:Barlow,"Segoe UI",Arial,sans-serif}
+.legende{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px;color:var(--soft);margin-top:6px}
+.legende i{display:inline-block;width:14px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.legende i.t{height:0;border-top:2px dashed var(--soft);border-radius:0;width:20px;vertical-align:4px}
+.critere{padding:14px 0;border-bottom:1px solid var(--line)}
+.critere .gros{font-size:28px;font-weight:600}
+.jauge{position:relative;height:12px;background:var(--grid);border-radius:4px;margin:6px 0 8px}
+.jauge i{position:absolute;inset:0 auto 0 0;background:var(--serie);border-radius:0 4px 4px 0;transition:width .4s}
+.jauge i.mal{background:var(--mal)}
+.jauge::after{content:"";position:absolute;left:50%;top:-4px;bottom:-4px;border-left:2px dashed var(--ink)}
+.critere p{font-size:15px;color:var(--soft)}
+#bulle{position:fixed;z-index:5;pointer-events:none;background:var(--ink);color:var(--bg);padding:7px 10px;border-radius:5px;font-size:14px;line-height:1.35;max-width:230px}
+#bulle b{display:block;font-size:16px}
+details{margin-top:10px}summary{cursor:pointer;min-height:32px;font-weight:600;width:max-content;max-width:100%}
+.defile{overflow:auto;max-height:260px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:9px 12px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;font-size:15px;color:var(--soft)}
+.alt{background:var(--alt)}
+.commande{padding:18px 0;border-bottom:1px solid var(--line)}
+.commande h3{font-size:19px;font-weight:600}
+.commande p{color:var(--soft);font-size:15px;margin:2px 0 10px}
+input[type=range]{width:100%;height:44px;accent-color:var(--serie);margin:0}
+.accuse{font-size:15px;min-height:1.5em;margin-top:8px}
+.plein{background:var(--serie);border-color:var(--serie);color:light-dark(#fff,#0b1216)}
+dialog{border:0;border-radius:10px;background:var(--bg);color:var(--ink);width:min(480px,calc(100vw - 32px));padding:24px}
+dialog::backdrop{background:#000a}
+dialog label{display:block;font-weight:600;margin-top:14px}
+dialog input:not([type=checkbox]){width:100%;height:44px;padding:0 12px;border:1.5px solid var(--soft);border-radius:6px;background:none;font-size:16px}
+dialog .ligne{margin-top:18px}
+#avis{color:var(--mal);margin-top:12px;font-weight:500}
+@media(max-width:860px){.scene,.deux{grid-template-columns:minmax(0,1fr)}.scene{gap:18px}#raison{min-height:0}}
+@media(max-width:520px){.chiffres dd{font-size:28px}.puce{font-size:13px}.puce span{display:none}#journal th,#journal td{font-size:14px;padding-right:8px}#essais button{flex:1 1 44%;padding:0 8px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="bande" id="circuit" data-e="NORMAL"><div class="in">
+  <div class="ligne entre">
+    <h1>Ventilateur sous surveillance</h1>
+    <div class="ligne">
+      <span class="source" id="simule">Données simulées</span>
+      <span class="source" id="reel" hidden></span>
+      <button id="son" aria-pressed="false">Son d'alerte</button>
+      <button id="ouvrir">Connexion</button>
+    </div>
+  </div>
+  <div class="scene">
+    <div>
+      <div id="etat" class="gros" role="status"><svg viewBox="0 0 48 48" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="icone"/></svg><span id="mot">Normal</span></div>
+      <p id="raison"></p>
+      <p id="depuis"></p>
+      <dl class="chiffres">
+        <div><dt>Indice d'anomalie</dt><dd class="gros" id="k-i"></dd></div>
+        <div><dt>Fréquence dominante</dt><dd class="gros" id="k-f"></dd></div>
+        <div><dt>Vibration</dt><dd class="gros" id="k-g"></dd></div>
+      </dl>
+    </div>
+    <div class="carte">
+      <svg id="lien" viewBox="0 0 1000 690" fill="none" aria-hidden="true">
+        <g stroke="var(--or)" stroke-width="5"><circle cx="34" cy="34" r="13"/><circle cx="966" cy="34" r="13"/><circle cx="34" cy="656" r="13"/><circle cx="966" cy="656" r="13"/></g>
+        <g stroke="#ffffff55" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><path id="t1" d="M566 150H628"/><path id="t2" d="M868 270V400"/><path id="t3" d="M898 270V400"/><path id="t4" d="M790 575V640H700"/></g>
+        <g class="p" stroke="#fff" stroke-width="7" stroke-linecap="round"><path d="M566 150H628"/><path d="M868 270V400"/><path d="M898 270V400"/><path d="M790 575V640H700"/></g>
+        <g stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M628 634a34 34 0 0 1 48 0M612 616a58 58 0 0 1 80 0"/><circle cx="652" cy="652" r="5" fill="#fff"/></g>
+      </svg>
+      <div class="fan" id="fan"><img id="helice" src="images/helice.webp" alt=""><img src="images/cadre.webp" alt="Photo du mini-ventilateur 5 V du projet"></div>
+      <img src="images/mpu6050.webp" alt="Photo du capteur MPU6050" style="left:63%;top:9%;width:31%">
+      <img src="images/esp32.webp" alt="Photo de la carte ESP32" style="left:59%;top:56%;width:38%">
+      <div class="puce" style="left:63%;top:3.5%"><b>MPU6050</b></div>
+      <div class="puce" style="left:60%;top:45.5%"><b>ESP32</b><span id="calcul"></span></div>
+      <div class="puce" style="left:44%;bottom:3.5%;width:16%;text-align:right"><b>Wi-Fi</b><span id="vu"></span></div>
+      <div class="puce" style="left:8%;bottom:3.5%"><b>Ventilateur 5 V</b><span id="tourne"></span></div>
+    </div>
+  </div>
+  <div class="ligne" id="essais"><span>Essayer l'aperçu :</span></div>
+</div></header>
+
+<main>
+<section class="bande"><div class="in deux">
+  <div>
+    <h2 id="t-spectre">Spectre des vibrations</h2>
+    <p class="doux" id="s-spectre"></p>
+    <svg class="graphe" id="spectre" role="img" tabindex="0" aria-label="Spectre des vibrations comparé à la limite normale. Flèches gauche et droite pour lire les valeurs."></svg>
+    <div class="legende"><span><i style="background:var(--serie)"></i>Sous la limite</span><span><i style="background:var(--mal)"></i>Au-dessus de la limite</span><span><i class="t"></i>Limite normale apprise</span></div>
+    <details><summary>Voir les valeurs</summary><div class="defile"><table><thead><tr><th>Fréquence</th><th>Mesure</th><th>Limite</th></tr></thead><tbody id="v-spectre"></tbody></table></div></details>
+  </div>
+  <div>
+    <h2>Pourquoi cette décision</h2>
+    <p class="doux">L'ESP32 vérifie trois critères. Il déclare une anomalie si l'un d'eux dépasse la limite (trait pointillé) dans 3 mesures sur 5.</p>
+    <div id="criteres"></div>
+    <p class="doux" style="margin-top:14px">Le système dit qu'il y a une anomalie, pas laquelle. Un frottement léger ou un petit déséquilibre des pales ne sont pas détectés.</p>
+  </div>
+</div></section>
+
+<section class="bande alt"><div class="in">
+  <div class="ligne entre"><h2>Historique de l'indice</h2>
+    <div class="ligne" id="periodes" role="group" aria-label="Période"></div></div>
+  <p class="doux" id="s-histo"></p>
+  <svg class="graphe" id="histo" role="img" tabindex="0" aria-label="Indice d'anomalie dans le temps. Flèches gauche et droite pour lire les valeurs."></svg>
+  <div class="legende"><span><i style="background:var(--malfond)"></i>Anomalie déclarée</span><span><i class="t"></i>Seuil d'alerte</span></div>
+  <div class="ligne" style="margin-top:14px"><button id="csv">Copier les mesures (CSV)</button><span id="csv-ok" class="doux" role="status"></span></div>
+</div></section>
+
+<section class="bande"><div class="in deux">
+  <div>
+    <h2>Journal des alertes</h2>
+    <p class="doux" id="s-journal"></p>
+    <table id="journal" style="margin-top:10px"><thead><tr><th>Début</th><th>État</th><th>Critère dépassé</th><th>Durée</th></tr></thead><tbody></tbody></table>
+  </div>
+  <div>
+    <h2>Commandes</h2>
+    <div class="commande">
+      <h3>Surveillance</h3>
+      <p>En pause, l'ESP32 continue de mesurer mais ne déclenche plus d'alerte.</p>
+      <button id="surv" class="plein">Mettre en pause</button>
+      <div class="accuse" id="a-surv" role="status"></div>
+    </div>
+    <div class="commande">
+      <h3>Seuil d'alerte : <span id="seuil-v">1,00</span></h3>
+      <p>Plus bas, il réagit plus vite mais se trompe plus souvent. 1,00 est le réglage testé.</p>
+      <input type="range" id="seuil" min="0.5" max="2" step="0.05" value="1" aria-label="Seuil d'alerte">
+      <div class="ligne"><button id="env-seuil" class="plein">Envoyer le seuil</button><button id="raz">Revenir à 1,00</button></div>
+      <div class="accuse" id="a-seuil" role="status"></div>
+    </div>
+    <p class="doux" style="margin-top:14px">Le ventilateur est branché directement sur le 5 V : le tableau de bord ne peut pas l'arrêter.</p>
+  </div>
+</div></section>
+</main>
+
+<div id="bulle" hidden></div>
+<dialog id="dlg" aria-labelledby="dlg-t"><form method="dialog" id="form">
+  <h2 id="dlg-t">Connexion à Adafruit IO</h2>
+  <p class="doux" style="margin-top:8px">La clé reste dans ce navigateur. Elle n'est écrite dans aucun fichier du projet.</p>
+  <label for="nom">Nom d'utilisateur</label><input id="nom" autocomplete="off" spellcheck="false">
+  <label for="cle">Clé (Active Key)</label><input id="cle" type="password" autocomplete="off">
+  <label style="font-weight:400"><input type="checkbox" id="garder"> Retenir sur cet ordinateur</label>
+  <p id="avis" role="alert"></p>
+  <div class="ligne"><button type="submit" class="plein" id="go">Se connecter</button><button type="button" id="demo">Données simulées</button><button type="button" id="fermer">Fermer</button></div>
+</form></dialog>
+
+<script>
+{
+/* ---------- Réglages ---------- */
+const HOTE = 'io.adafruit.com';
+const FLUX = { mesures: 'ventilateur-mesures', indice: 'ventilateur-indice', etat: 'ventilateur-etat', commandes: 'ventilateur-commandes' };
+const ROT_ARRET = 1.5;               // manque de rotation au-dessus duquel l'hélice s'arrête (0 fenêtre normale sur 400)
+const ABSENT_MS = 20000;            // sans message depuis 20 s : carte absente
+const BIB_MQTT = 'bibliotheques/mqtt.min.js';   // MQTT.js 5.10.1, licence MIT
+
+const $ = id => document.getElementById(id);
+const nb = (v, d = 2) => Number(v).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const heure = (t, s) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: s ? '2-digit' : undefined });
+const duree = ms => { const s = Math.max(0, Math.round(ms / 1000)); return s < 60 ? s + ' s' : s < 3600 ? Math.floor(s / 60) + ' min ' + String(s % 60).padStart(2, '0') : Math.floor(s / 3600) + ' h ' + String(Math.floor(s % 3600 / 60)).padStart(2, '0'); };
+
+const ETATS = {
+  NORMAL:    { mot: 'Normal', icone: 'M8 26l11 11L40 12' },
+  ANOMALIE:  { mot: 'Anomalie', icone: 'M24 6L44 41H4ZM24 19v9M24 34.5v.1' },
+  DEMARRAGE: { mot: 'Démarrage', icone: 'M24 6a18 18 0 1 1-18 18M24 14v11l7 4' },
+  CAPTEUR:   { mot: 'Capteur muet', icone: 'M10 10l28 28M38 10L10 38' },
+  PAUSE:     { mot: 'En pause', icone: 'M16 9v30M32 9v30' },
+  ABSENT:    { mot: 'Carte absente', icone: 'M8 24h7M33 24h7M20 16l8 16M28 16l-8 16' }
+};
+const CAUSES = {
+  rotation: { nom: 'Rotation trop faible', texte: "L'énergie de rotation est passée sous la limite apprise. Aller voir le ventilateur." },
+  enveloppe: { nom: 'Vibration hors plage', texte: "Une ou plusieurs fréquences vibrent plus fort que la limite apprise. Aller voir le ventilateur." },
+  autoencodeur: { nom: 'Vibration inconnue', texte: "La vibration ne ressemble pas à ce que le modèle a appris. Aller voir le ventilateur." }
+};
+
+/* ---------- Données ---------- */
+let mode = 'demo', dernier = null, recuA = 0, points = [], jour = [], journal = [], periode = 5, attente = {}, etatAffiche = '', angle = 0, vitesse = 0, suiteArret = 0, arrete = false;
+
+function lire(brut) {                 // vérifie un message de l'ESP32 avant de l'afficher
+  let m; try { m = typeof brut === 'string' ? JSON.parse(brut) : brut; } catch { return null; }
+  if (!m || !ETATS[m.e]) return null;
+  const n = (v, d = 0) => Number.isFinite(+v) ? +v : d, liste = v => Array.isArray(v) ? v.slice(0, 32).map(x => n(x) / 100) : [];
+  return { e: m.e, c: CAUSES[m.c] ? m.c : '', i: n(m.i), r: n(m.r), v: n(m.v), a: n(m.a), f: n(m.f), g: n(m.g), q: n(m.q), ms: n(m.ms), s: n(m.s, 1), on: m.on !== 0, x: 'xyz'.includes(m.x) ? m.x : 'x', b: liste(m.b), m: liste(m.m) };
+}
+function noter(t, e, c) {             // journal : une ligne par changement d'état
+  const d = journal[journal.length - 1];
+  if (d && d.e === e && d.c === c) return;
+  if (d && !d.fin) d.fin = t;
+  journal.push({ t, e, c, fin: 0 }); if (journal.length > 1000) journal.shift();
+}
+function recevoir(brut, t = Date.now(), direct = true) {
+  const m = lire(brut); if (!m) return;
+  points.push({ t, i: m.i, e: m.e, c: m.c, f: m.f, g: m.g, r: m.r, v: m.v, a: m.a, s: m.s });
+  if (points.length > 5000) points.shift();
+  if (!direct) return;
+  if (m.e !== 'CAPTEUR') { suiteArret = m.r > ROT_ARRET ? suiteArret + 1 : 0; if (suiteArret >= 2) arrete = true; else if (m.r < 1) arrete = false; }
+  dernier = m; recuA = t; noter(t, m.e, m.c);
+  const j = jour[jour.length - 1], pas = 300000;
+  if (j && t - j.t < pas) j.i = Math.max(j.i, m.i); else jour.push({ t, i: m.i });
+  if ('on' in attente && attente.on === m.on) { delete attente.on; $('a-surv').textContent = "Reçu et appliqué par l'ESP32."; }
+  if ('s' in attente && Math.abs(attente.s - m.s) < .001) { delete attente.s; $('a-seuil').textContent = "Reçu et appliqué par l'ESP32."; }
+  afficher();
+}
+
+/* ---------- Affichage ---------- */
+function etatCourant() { return !dernier || Date.now() - recuA > ABSENT_MS ? 'ABSENT' : dernier.e; }
+function afficher() {
+  const e = etatCourant(), m = dernier, ok = m && e !== 'ABSENT' && e !== 'CAPTEUR';
+  if (e !== etatAffiche) {
+    $('circuit').dataset.e = e; $('mot').textContent = ETATS[e].mot; $('icone').setAttribute('d', ETATS[e].icone);
+    document.title = (e === 'ANOMALIE' ? 'ANOMALIE · ' : '') + 'Ventilateur sous surveillance';
+    if (e === 'ANOMALIE' && etatAffiche) sonner();
+    if (e === 'ABSENT' && m) noter(recuA, 'ABSENT', '');
+    etatAffiche = e;
+  }
+  $('raison').textContent = e === 'NORMAL' ? "Le ventilateur vibre comme pendant l'apprentissage."
+    : e === 'ANOMALIE' && arrete ? "Le ventilateur est arrêté, ou presque : aucune vraie rotation détectée. Aller voir le ventilateur."
+    : e === 'ANOMALIE' ? (CAUSES[m.c] || CAUSES.enveloppe).texte
+    : e === 'DEMARRAGE' && arrete ? "Le ventilateur ne tourne pas encore à sa vitesse, ou il est arrêté."
+    : e === 'DEMARRAGE' ? "Le ventilateur prend sa vitesse. La surveillance commence dans quelques minutes au plus."
+    : e === 'CAPTEUR' ? "L'ESP32 n'arrive plus à lire le MPU6050. Le problème vient du fil du capteur, pas du ventilateur."
+    : e === 'PAUSE' ? "Les mesures continuent, mais aucune alerte ne sera déclenchée."
+    : m ? "Plus aucun message de l'ESP32. Vérifier son alimentation et le Wi-Fi." : "En attente du premier message de l'ESP32.";
+  $('k-i').textContent = ok ? nb(m.i) : '–';
+  $('k-f').textContent = ok ? nb(m.f, 0) : '–'; $('k-g').textContent = ok ? nb(m.g, 3) : '–';
+  if (ok) for (const [k, u] of [['k-f', ' Hz'], ['k-g', ' g']]) { const s = document.createElement('small'); s.textContent = u; $(k).append(s); }
+  $('calcul').textContent = ok ? 'analyse en ' + nb(m.ms, 0) + ' ms' : 'pas de mesure';
+  $('tourne').textContent = !ok ? 'état inconnu' : arrete ? 'arrêté, ou presque' : m.r < 1 ? 'il tourne' : 'il ralentit';
+  vitesse = !ok || arrete ? 0 : m.r < 1 ? 560 : 110;
+  $('fan').classList.toggle('vibre', e === 'ANOMALIE' && m.r < 1);
+  if (m) {
+    $('surv').textContent = m.on ? 'Mettre en pause' : 'Reprendre la surveillance'; $('surv').disabled = 'on' in attente;
+    criteres(ok ? m : null, m.s); spectre(ok ? m : null);
+  } else { criteres(null, 1); spectre(null); }
+  histo(); listeJournal(); temps();
+}
+function temps() {
+  const e = etatCourant(); if (e !== etatAffiche) return afficher();
+  const j = journal[journal.length - 1];
+  $('depuis').textContent = j ? 'Depuis ' + duree(Date.now() - j.t) : '';
+  $('vu').textContent = recuA ? 'reçu il y a ' + duree(Date.now() - recuA) : 'rien reçu';
+}
+function criteres(m, s) {
+  const L = [['rotation', 'Manque de rotation', m?.r, 'Le ventilateur tourne-t-il trop faiblement ?'], ['enveloppe', 'Plage de vibration', m?.v, 'Une fréquence dépasse-t-elle sa limite normale ?'], ['autoencodeur', 'Autoencodeur (IA)', m?.a, 'La vibration ressemble-t-elle à ce qui a été appris ?']];
+  $('criteres').innerHTML = L.map(([, nom, v, q]) => {
+    const vu = Number.isFinite(v), mal = vu && v > s;
+    return `<div class="critere"><div class="ligne entre"><b>${nom}</b><span class="gros">${vu ? nb(v) : '–'}</span></div><div class="jauge"><i class="${mal ? 'mal' : ''}" style="width:${vu ? Math.min(100, v / s * 50) : 0}%"></i></div><p>${q} ${vu ? (mal ? '<b>Au-dessus de la limite.</b>' : 'Sous la limite.') : ''}</p></div>`;
+  }).join('');
+}
+
+/* Graphiques : dessinés à la largeur réelle, valeurs numériques uniquement */
+const survol = {};
+function spectre(m) {
+  const svg = $('spectre'), W = svg.clientWidth, H = 270, g = 40, d = 8, h = 10, b = 30;
+  if (!m || !m.b.length || !W) { svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">Pas de mesure en ce moment</text>`; $('t-spectre').textContent = 'Spectre des vibrations'; $('s-spectre').textContent = ''; $('v-spectre').textContent = ''; survol.spectre = null; return; }
+  const db = v => 20 * v, B = m.b.map(db), M = m.m.map(v => db(v + Math.log10(m.s)));
+  const mn = Math.floor(Math.min(...B, ...M) / 20) * 20 - 5, mx = Math.ceil(Math.max(...B, ...M) / 20) * 20;
+  const y = v => h + (mx - v) / (mx - mn) * (H - h - b), pas = (W - g - d) / B.length, lb = 500 / 32;
+  let o = ''; for (let v = Math.ceil(mn / 20) * 20; v <= mx; v += 20) o += `<line x1="${g}" x2="${W - d}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${g - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  const hors = B.map((v, k) => v > M[k]);
+  o += B.map((v, k) => { const x = g + k * pas + 1, w = Math.max(1, Math.min(24, pas - 2)), yy = y(v), r = Math.min(4, w / 2), base = H - b; return `<path d="M${x} ${base}V${yy + r}Q${x} ${yy} ${x + r} ${yy}H${x + w - r}Q${x + w} ${yy} ${x + w} ${yy + r}V${base}Z" fill="var(--${hors[k] ? 'mal' : 'serie'})"/>`; }).join('');
+  o += `<path d="${M.map((v, k) => `${k ? 'L' : 'M'}${g + k * pas} ${y(v)}H${g + (k + 1) * pas}`).join('')}" fill="none" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 4"/>`;
+  o += `<line x1="${g}" x2="${W - d}" y1="${H - b}" y2="${H - b}" stroke="var(--soft)"/>` + [0, 100, 200, 300, 400, 500].map(f => `<text x="${g + f / 500 * (W - g - d)}" y="${H - 9}" text-anchor="${f === 500 ? 'end' : 'middle'}">${f}${f === 500 ? ' Hz' : ''}</text>`).join('');
+  o += `<rect class="cur" y="${h}" height="${H - h - b}" width="${pas}" fill="var(--ink)" opacity="0"/>`;
+  svg.innerHTML = o;
+  const n = hors.filter(Boolean).length, zone = k => `${Math.round(k * lb)} à ${Math.round((k + 1) * lb)} Hz`;
+  $('t-spectre').textContent = n ? `${n} bande${n > 1 ? 's' : ''} au-dessus de la limite` : 'Toutes les fréquences sont sous la limite';
+  $('s-spectre').textContent = `Spectre des vibrations, axe ${m.x.toUpperCase()} (le plus proche de sa limite), niveau relatif en dB.`;
+  $('v-spectre').innerHTML = B.map((v, k) => `<tr><td>${zone(k)}</td><td>${nb(v, 1)} dB</td><td>${nb(M[k], 1)} dB</td></tr>`).join('');
+  survol.spectre = { n: B.length, index: x => Math.floor((x - g) / pas), x: k => g + k * pas, texte: k => [`${nb(B[k], 1)} dB`, `${zone(k)}, limite ${nb(M[k], 1)} dB`] };
+}
+function histo() {
+  const svg = $('histo'), W = svg.clientWidth, H = 270, g = 40, d = 14, h = 14, b = 30, fin = Date.now(), deb = fin - periode * 60000; if (!W) return;
+  const src = (periode > 60 ? jour : points).filter(p => p.t >= deb), s = dernier?.s || 1;
+  const mx = Math.min(6, Math.max(2, Math.ceil(Math.max(0, ...src.map(p => p.i))))), y = v => h + (1 - Math.min(v, mx) / mx) * (H - h - b), x = t => g + (t - deb) / (fin - deb) * (W - g - d);
+  const mal = journal.filter(j => j.e === 'ANOMALIE' && (j.fin || fin) > deb);
+  let o = mal.map(j => { const a = x(Math.max(j.t, deb)), z = x(j.fin || fin); return `<rect x="${a}" y="${h}" width="${Math.max(3, z - a)}" height="${H - h - b}" fill="var(--malfond)"/>`; }).join('');
+  for (let v = 0; v <= mx; v++) o += `<line x1="${g}" x2="${W - d}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${g - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  const N = W < 520 ? 3 : 5; for (let k = 0; k <= N; k++) { const t = deb + k / N * (fin - deb); o += `<text x="${x(t)}" y="${H - 9}" text-anchor="${k === N ? 'end' : k ? 'middle' : 'start'}">${heure(t, periode < 10)}</text>`; }
+  const trou = periode > 60 ? 900000 : 25000; let c = '', av = 0;
+  for (const p of src) { c += `${av && p.t - av < trou ? 'L' : 'M'}${x(p.t).toFixed(1)} ${y(p.i).toFixed(1)}`; av = p.t; }
+  o += `<line x1="${g}" x2="${W - d}" y1="${y(s)}" y2="${y(s)}" stroke="var(--ink)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="${g + 6}" y="${y(s) - 6}" style="fill:var(--ink)">Seuil ${nb(s)}</text>`;
+  o += `<path d="${c}" fill="none" stroke="var(--serie)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+  const z = src[src.length - 1]; if (z) o += `<circle cx="${x(z.t)}" cy="${y(z.i)}" r="5" fill="var(--serie)" stroke="var(--alt)" stroke-width="2"/>`;
+  o += `<rect class="cur" y="${h}" height="${H - h - b}" width="1.5" fill="var(--ink)" opacity="0"/>`;
+  svg.innerHTML = src.length ? o : `<text x="${W / 2}" y="${H / 2}" text-anchor="middle">Aucune mesure sur cette période</text>`;
+  const nom = periode === 5 ? 'les 5 dernières minutes' : periode === 60 ? 'la dernière heure' : 'les dernières 24 heures';
+  $('s-histo').textContent = (mal.length ? `${mal.length} anomalie${mal.length > 1 ? 's' : ''}` : 'Aucune anomalie') + ` sur ${nom}.` + (periode > 60 ? ' Chaque point est le maximum sur 5 minutes.' : '');
+  survol.histo = src.length ? { n: src.length, index: px => { const t = deb + (px - g) / (W - g - d) * (fin - deb); let k = 0; src.forEach((p, q) => { if (Math.abs(p.t - t) < Math.abs(src[k].t - t)) k = q; }); return k; }, x: k => x(src[k].t), texte: k => [nb(src[k].i), `Indice à ${heure(src[k].t, periode <= 60)}, seuil ${nb(s)}`] } : null;
+}
+function listeJournal() {
+  const L = journal.filter(j => j.e !== 'NORMAL' && j.e !== 'PAUSE').slice(-7).reverse(), a = journal.filter(j => j.e === 'ANOMALIE' && j.t > Date.now() - 864e5);
+  $('s-journal').textContent = a.length ? `${a.length} anomalie${a.length > 1 ? 's' : ''} en 24 h, ${duree(a.reduce((s, j) => s + (j.fin || Date.now()) - j.t, 0))} au total.` : 'Aucune anomalie en 24 h.';
+  $('journal').tBodies[0].innerHTML = L.map(j => `<tr><td>${heure(j.t, true)}</td><td>${ETATS[j.e].mot}</td><td>${j.c ? CAUSES[j.c].nom : '–'}</td><td>${j.fin ? duree(j.fin - j.t) : 'en cours'}</td></tr>`).join('') || '<tr><td colspan="4">Rien à signaler.</td></tr>';
+}
+for (const id of ['spectre', 'histo']) {
+  const svg = $(id); let k = -1;
+  const montrer = q => { const s = survol[id], c = svg.querySelector('.cur'); if (!s || !c) return; k = Math.max(0, Math.min(s.n - 1, q)); c.setAttribute('x', s.x(k)); c.setAttribute('opacity', id === 'histo' ? .7 : .14); const [v, l] = s.texte(k), B = $('bulle'), r = svg.getBoundingClientRect(); B.textContent = ''; const f = document.createElement('b'); f.textContent = v; B.append(f, l); B.hidden = false; const px = r.left + s.x(k); B.style.left = Math.max(8, px > innerWidth / 2 ? px - B.offsetWidth - 14 : px + 24) + 'px'; B.style.top = Math.max(8, r.top + 16) + 'px'; };
+  const cacher = () => { $('bulle').hidden = true; svg.querySelector('.cur')?.setAttribute('opacity', 0); };
+  svg.addEventListener('pointermove', ev => montrer(survol[id]?.index(ev.clientX - svg.getBoundingClientRect().left) ?? 0));
+  svg.addEventListener('pointerleave', cacher); svg.addEventListener('blur', cacher);
+  svg.addEventListener('keydown', ev => { if (ev.key === 'ArrowRight') montrer(k + 1); else if (ev.key === 'ArrowLeft') montrer(k - 1); else return; ev.preventDefault(); });
+}
+
+/* ---------- Commandes ---------- */
+let client = null, ident = null;
+const urlFlux = (f, r = '') => `https://${HOTE}/api/v2/${encodeURIComponent(ident.nom)}/feeds/${f}/data${r}`;
+const sujet = f => `${ident.nom}/feeds/${f}`;
+function commander(cmd, cle, zone) {
+  if (mode === 'reel' && !client?.connected) { zone.textContent = 'Pas de connexion : commande non envoyée.'; return; }
+  attente[cle] = cmd[cle === 'on' ? 'surveillance' : 'seuil']; zone.textContent = "Envoyé, en attente de l'ESP32…";
+  if (mode === 'reel') client.publish(sujet(FLUX.commandes), JSON.stringify(cmd), { qos: 1 }); else demoCommande(cmd);
+  const v = attente[cle]; setTimeout(() => { if (attente[cle] === v) { delete attente[cle]; zone.textContent = "Pas de réponse de l'ESP32. Vérifier qu'il est connecté."; afficher(); } }, 15000);
+  afficher();
+}
+$('surv').onclick = () => commander({ surveillance: !(dernier?.on ?? true) }, 'on', $('a-surv'));
+$('seuil').oninput = () => { $('seuil-v').textContent = nb($('seuil').value); };
+$('env-seuil').onclick = () => commander({ seuil: +$('seuil').value }, 's', $('a-seuil'));
+$('raz').onclick = () => { $('seuil').value = 1; $('seuil').oninput(); $('env-seuil').click(); };
+$('csv').onclick = async () => {
+  const L = ['date;etat;cause;indice;rotation;enveloppe;autoencodeur;frequence_hz;vibration_g;seuil', ...points.map(p => [new Date(p.t).toISOString(), p.e, p.c, p.i, p.r, p.v, p.a, p.f, p.g, p.s].join(';'))];
+  try { await navigator.clipboard.writeText((mode === 'demo' ? '# DONNEES SIMULEES\n' : '') + L.join('\n')); $('csv-ok').textContent = `${points.length} mesures copiées${mode === 'demo' ? ' (simulées)' : ''}.`; } catch { $('csv-ok').textContent = 'Copie refusée par le navigateur.'; }
+};
+let audio = null;
+$('son').onclick = () => { const on = $('son').getAttribute('aria-pressed') !== 'true'; $('son').setAttribute('aria-pressed', on); if (on) { audio ||= new AudioContext(); audio.resume(); bip(660, 0); } };
+function bip(f, d) { const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + d; o.frequency.value = f; g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + .28); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .3); }
+function sonner() { if (audio && $('son').getAttribute('aria-pressed') === 'true') [0, .35, .7].forEach(d => bip(880, d)); }
+
+/* ---------- Mode réel : Adafruit IO (MQTT pour le direct, HTTP pour l'historique) ---------- */
+function vider() { points = []; jour = []; journal = []; dernier = null; recuA = 0; attente = {}; etatAffiche = ''; suiteArret = 0; arrete = false; $('a-surv').textContent = $('a-seuil').textContent = ''; }
+function charger() { return self.mqtt ? Promise.resolve() : new Promise((ok, non) => { const s = document.createElement('script'); s.src = BIB_MQTT; s.onload = ok; s.onerror = () => non(Error("La bibliothèque MQTT n'a pas pu être chargée.")); document.head.append(s); }); }
+async function historique() {
+  const lireHttp = async u => { const r = await fetch(u, { headers: { 'X-AIO-Key': ident.cle } }); if (!r.ok) throw Error(r.status); return r.json(); };
+  const [M, J, E] = await Promise.allSettled([lireHttp(urlFlux(FLUX.mesures, '?limit=1000&include=value,created_at')), lireHttp(urlFlux(FLUX.indice, '/chart?hours=24&resolution=5&field=max')), lireHttp(urlFlux(FLUX.etat, '?limit=1000&include=value,created_at'))]);
+  const directs = points; points = [];
+  if (M.status === 'fulfilled') for (const d of [...M.value].reverse()) recevoir(d.value, Date.parse(d.created_at), false);
+  const der = points.length ? points[points.length - 1].t : 0; points.push(...directs.filter(p => p.t > der));
+  if (J.status === 'fulfilled') jour = (J.value.data || []).map(([t, v]) => ({ t: Date.parse(t), i: +v })).filter(p => p.t && Number.isFinite(p.i)).concat(jour.slice(-1)).sort((a, b) => a.t - b.t);
+  if (E.status === 'fulfilled') { const direct = journal; journal = []; for (const d of [...E.value].reverse()) { const [e, c = ''] = String(d.value).split(':'); if (ETATS[e]) noter(Date.parse(d.created_at), e, CAUSES[c] ? c : ''); } for (const j of direct) if (!journal.length || j.t > journal[journal.length - 1].t) noter(j.t, j.e, j.c); }
+  if ([M, J, E].some(r => r.status === 'rejected')) $('reel').textContent = 'En direct, historique incomplet';
+  afficher();
+}
+async function connecter(nom, cle) {
+  $('avis').textContent = ''; $('go').disabled = true;
+  try {
+    await charger(); arreter(); ident = { nom, cle };
+    await new Promise((ok, non) => {
+      client = mqtt.connect(`wss://${HOTE}:443/mqtt`, { username: nom, password: cle, protocolVersion: 4, reconnectPeriod: 6000, connectTimeout: 10000 });
+      const fin = setTimeout(() => non(Error('Pas de réponse du serveur.')), 12000);
+      client.once('connect', () => { clearTimeout(fin); ok(); });
+      client.once('error', () => { clearTimeout(fin); non(Error("Connexion refusée. Vérifier le nom d'utilisateur et la clé.")); });
+    });
+  } catch (x) { arreter(); ident = null; $('go').disabled = false; $('avis').textContent = x.message; if (mode === 'reel') demarrerDemo(); return false; }
+  $('go').disabled = false; clearInterval(horloge); vider(); mode = 'reel';
+  $('simule').hidden = $('essais').hidden = true; $('reel').hidden = false; $('reel').textContent = 'En direct';
+  client.on('message', (s, corps) => { if (s.endsWith(FLUX.mesures)) recevoir(corps.toString()); });
+  const abonner = () => client.subscribe(sujet(FLUX.mesures), { qos: 1 });
+  client.on('connect', () => { $('reel').textContent = 'En direct'; abonner(); }); client.on('close', () => { $('reel').textContent = 'Connexion perdue, nouvel essai…'; }); client.on('error', () => {});
+  abonner(); afficher(); historique(); return true;
+}
+function arreter() { if (client) { client.removeAllListeners(); client.on('error', () => {}); client.end(true); client = null; } }
+const memoire = { lire() { try { return JSON.parse(localStorage.getItem('ventilateur-aio')); } catch { return null; } }, ecrire(v) { try { v ? localStorage.setItem('ventilateur-aio', JSON.stringify(v)) : localStorage.removeItem('ventilateur-aio'); } catch {} } };
+$('ouvrir').onclick = () => { $('avis').textContent = ''; $('dlg').showModal(); };
+$('fermer').onclick = () => $('dlg').close();
+$('demo').onclick = () => { memoire.ecrire(null); arreter(); demarrerDemo(); $('dlg').close(); };
+$('form').onsubmit = async ev => {
+  ev.preventDefault(); const nom = $('nom').value.trim(), cle = $('cle').value.trim();
+  if (!nom || !cle) { $('avis').textContent = "Remplir le nom d'utilisateur et la clé."; return; }
+  if (await connecter(nom, cle)) { memoire.ecrire($('garder').checked ? { nom, cle } : null); $('cle').value = ''; $('dlg').close(); }
+};
+
+/* ---------- Mode simulé : aucune de ces valeurs n'est une mesure ---------- */
+const CAS = { NORMAL: 'Normal', FROTTE: 'Papier qui frotte', BLOQUE: 'Ventilateur bloqué', DEMARRAGE: 'Démarrage', CAPTEUR: 'Fil du capteur', ABSENT: 'Carte débranchée' };
+let cas = 'NORMAL', sim = { on: true, s: 1, votes: [] }, horloge = 0;
+const al = (a, b) => a + Math.random() * (b - a);
+const LIM = Array.from({ length: 32 }, (_, k) => Math.round(100 * (.15 + 1.05 * Math.exp(-((k - 6) ** 2) / 5) + .55 * Math.exp(-((k - 13) ** 2) / 4) + .3 * Math.exp(-((k - 20) ** 2) / 6) - k * .018)));
+function fabriquer(c) {
+  const frotte = c === 'FROTTE', bloque = c === 'BLOQUE';
+  const b = LIM.map((v, k) => Math.round(v - al(32, 62) - (bloque ? 60 + 60 * Math.exp(-((k - 6) ** 2) / 8) : 0) + (frotte && k > 21 ? al(38, 80) : 0)));
+  const v = Math.max(...b.map((x, k) => 10 ** ((x - LIM[k]) / 100))), r = bloque ? al(2.2, 4.5) : al(.12, .55), a = bloque ? al(.5, .8) : frotte ? al(.5, .95) : al(.12, .3), i = Math.max(r, v, a);
+  let e = c;
+  if (c !== 'DEMARRAGE' && c !== 'CAPTEUR') { sim.votes.push(i > sim.s); sim.votes = sim.votes.slice(-5); e = !sim.on ? 'PAUSE' : sim.votes.filter(Boolean).length >= 3 ? 'ANOMALIE' : 'NORMAL'; }
+  return { e, c: e === 'ANOMALIE' ? (r > sim.s ? 'rotation' : v > sim.s ? 'enveloppe' : 'autoencodeur') : '', i, r, v, a, f: bloque ? al(8, 20) : al(98, 105), g: bloque ? al(.003, .005) : frotte ? al(.07, .1) : al(.04, .05), q: 0, ms: al(11, 14), s: sim.s, on: sim.on ? 1 : 0, x: frotte ? 'z' : 'y', b, m: LIM };
+}
+function demoCommande(cmd) { if (cas === 'ABSENT') return; setTimeout(() => { if (mode !== 'demo') return; if ('surveillance' in cmd) sim.on = cmd.surveillance; if ('seuil' in cmd) sim.s = cmd.seuil; sim.votes = []; battre(); }, 900); }
+function battre() { if (cas === 'ABSENT') { if (recuA > Date.now() - ABSENT_MS) recuA = Date.now() - ABSENT_MS - 1; afficher(); } else recevoir(fabriquer(cas)); }
+function choisir(c) { cas = c; sim.votes = c === 'FROTTE' || c === 'BLOQUE' ? [true, true] : []; suiteArret = c === 'BLOQUE' ? 1 : 0; document.querySelectorAll('#essais button').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === c)); battre(); }
+$('essais').insertAdjacentHTML('beforeend', Object.entries(CAS).map(([c, n]) => `<button data-c="${c}" aria-pressed="${c === 'NORMAL'}">${n}</button>`).join(''));
+$('essais').onclick = ev => { const c = ev.target.dataset.c; if (c) choisir(c); };
+function demarrerDemo() {
+  clearInterval(horloge); vider(); mode = 'demo'; sim = { on: true, s: 1, votes: [] };
+  $('simule').hidden = $('essais').hidden = false; $('reel').hidden = true;
+  const fin = Date.now(), min = 60000, ep = [[-1130, 4, 'rotation'], [-655, 2, 'enveloppe'], [-47, 1.2, 'enveloppe'], [-21, 2.5, 'rotation'], [-2.6, .6, 'enveloppe']].map(([d, l, c]) => ({ t: fin + d * min, fin: fin + (d + l) * min, c }));
+  const dans = t => ep.find(p => t >= p.t && t < p.fin), val = p => p ? (p.c === 'rotation' ? al(4.4, 5.2) : al(1.5, 2.4)) : al(.3, .62);
+  for (let t = fin - 1440 * min; t < fin; t += 5 * min) jour.push({ t, i: val(ep.find(p => p.t < t + 5 * min && p.fin > t)) });
+  for (let t = fin - 60 * min; t < fin; t += 4000) { const p = dans(t); points.push({ t, i: val(p), e: p ? 'ANOMALIE' : 'NORMAL', c: p ? p.c : '', f: al(98, 105), g: al(.04, .05), r: al(.1, .5), v: al(.3, .6), a: al(.1, .3), s: 1 }); }
+  noter(fin - 1440 * min, 'NORMAL', ''); for (const p of ep) { noter(p.t, 'ANOMALIE', p.c); noter(p.fin, 'NORMAL', ''); }
+  choisir('NORMAL'); horloge = setInterval(battre, 4000);
+}
+
+/* ---------- Démarrage ---------- */
+$('periodes').innerHTML = [[5, '5 min'], [60, '1 h'], [1440, '24 h']].map(([m, n]) => `<button data-m="${m}" aria-pressed="${m === 5}">${n}</button>`).join('');
+$('periodes').onclick = ev => { const m = +ev.target.dataset.m; if (!m) return; periode = m; document.querySelectorAll('#periodes button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.m === m)); histo(); };
+let avant = 0; const calme = matchMedia('(prefers-reduced-motion:reduce)');
+let courante = 0;
+function tourner(t) { const dt = Math.min(50, t - avant); avant = t; courante += (vitesse - courante) * Math.min(1, dt / 500); if (!calme.matches && courante > 1) { angle = (angle + courante * dt / 1000) % 360; $('helice').style.transform = `rotate(${angle}deg)`; } requestAnimationFrame(tourner); }
+requestAnimationFrame(tourner);
+const taille = new ResizeObserver(() => { if (etatAffiche) { histo(); const ok = etatAffiche !== 'ABSENT' && etatAffiche !== 'CAPTEUR'; spectre(ok ? dernier : null); } }); taille.observe($('histo')); taille.observe($('spectre'));
+setInterval(temps, 1000);
+demarrerDemo();
+const garde = memoire.lire(); if (garde?.nom && garde?.cle) { $('garder').checked = true; $('nom').value = garde.nom; connecter(garde.nom, garde.cle); }
+}
+</script>
+</body>
+</html>
