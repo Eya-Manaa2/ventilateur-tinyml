@@ -1,0 +1,172 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=2cm,top=2.2cm,bottom=2.2cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx,float,xcolor,enumitem,textcomp}
+\usepackage{caption}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{listings}
+\usepackage{titling,sectsty}
+\usepackage{hyperref}
+\definecolor{bleufonce}{RGB}{0,51,120}
+\hypersetup{colorlinks=true,linkcolor=bleufonce,citecolor=bleufonce,urlcolor=bleufonce}
+\allsectionsfont{\color{bleufonce}}
+\setlength{\droptitle}{-1.6cm}
+\predate{\begin{center}\normalsize}\postdate{\par\end{center}\vspace{-0.6cm}}
+
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+\frenchsetup{StandardLists=true,og=«,fg=»}
+\setlist[itemize]{label=\textbullet,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{itemsep=2pt,topsep=3pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.15}
+\lstset{basicstyle=\ttfamily\footnotesize,frame=single,framerule=0.4pt,columns=fullflexible,keepspaces=true,
+  keywordstyle=\color{bleufonce}\bfseries,commentstyle=\color{green!40!black},captionpos=b,aboveskip=8pt,belowskip=6pt}
+\renewcommand{\lstlistingname}{Extrait}
+\AtBeginDocument{\renewcommand{\tablename}{Tableau}\renewcommand{\figurename}{Figure}}
+
+\title{Compte rendu S3\\[4pt] Communication de bout en bout\\[8pt]
+  \large Détection d'anomalies sur un mini-ventilateur par TinyML (sujet n\textsuperscript{o}\,9)}
+\author{Eya Manaa \and Mariem El Fahem}
+\date{26 décembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+La chaîne fonctionne de l'ESP32 à la page web. Le 25 décembre 2026, la page a reçu en direct les messages de la carte et affiché les passages de « Normal » à « Anomalie », puis le retour à « Normal ». La carte est connectée 5,0\,s après son démarrage, et aucune coupure n'a été signalée pendant un essai de 90\,s. Le calcul local réduit environ 50 fois les données envoyées. La vidéo \texttt{reception\_messages.mp4}, jointe, montre les messages reçus.
+\end{abstract}
+\section{Preuve : messages reçus}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.64\linewidth]{captures/reel_normal.png}
+
+  \vspace{5pt}
+  \includegraphics[width=0.495\linewidth]{captures/reel_anomalie.png}\hfill
+  \includegraphics[width=0.495\linewidth]{captures/reel_arrete.png}
+  \caption{Page web reliée à la carte, \textbf{mesures réelles} du 25 décembre 2026. En haut : état normal. En bas : une fréquence dépasse la limite apprise, puis ventilateur arrêté, ou presque. La mention « reçu il y a » donne l'âge du dernier message.}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.98\linewidth, height=4.7cm, xmin=-1, xmax=55, ymin=0, ymax=5, axis lines=left,
+      xlabel={Temps dans la vidéo (s)}, ylabel={Indice d'anomalie}, ymajorgrids, major grid style={gray!20},
+      legend style={draw=none, at={(0.02,1.02)}, anchor=north west}, legend cell align=left, nodes near coords,
+      point meta=explicit symbolic, every node near coord/.append style={font=\footnotesize, anchor=west, xshift=1pt}]
+      \addplot[ycomb, blue, very thick, mark=*, mark size=2.6pt] coordinates {(0,0.42)[0,42] (4,0.41)[0,41] (17,0.55)[0,55] (21,0.43)[0,43] (27,0.71)[0,71] (52,0.45)[0,45]};
+      \addlegendentry{Normal}
+      \addplot[ycomb, red, very thick, mark=square*, mark size=2.6pt, every node near coord/.append style={anchor=south west, xshift=-3pt}] coordinates {(8,1.05)[1,05] (12,1.14)[1,14] (33,4.20)[4,20] (37,2.96)[2,96] (41,2.95)[2,95]};
+      \addlegendentry{Anomalie}
+      \draw[black, dashed, thick] (axis cs:-1,1) -- (axis cs:55,1) node[pos=0.86, above, font=\footnotesize] {seuil};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Les 11 messages lus à l'écran pendant les 53\,s de la vidéo. Chaque trait est un message reçu.}
+\end{figure}
+
+\section{Chaîne de communication}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[font=\small,
+      bloc/.style={draw, thick, align=center, minimum height=1.35cm, minimum width=3.1cm, fill=white},
+      fl/.style={-{Stealth[length=7pt]}, very thick, #1}, fl/.default={}]
+    \draw[fill=blue!3] (-1.85,-2.05) rectangle (1.85,2.5);
+    \node at (0,2.18) {\textbf{ESP32}};
+    \node[bloc] (c1) at (0,1.15) {\textbf{Cœur 1}\\mesure, détection};
+    \node[bloc] (c0) at (0,-1.15) {\textbf{Cœur 0}\\Wi-Fi, MQTT};
+    \draw[fl] (c1) -- node[right] {file} (c0);
+    \node[bloc, fill=blue!10] (io) at (6.7,-1.15) {\textbf{Adafruit IO}\\serveur MQTT};
+    \node[bloc] (pg) at (13.4,-1.15) {\textbf{Tableau de bord}\\navigateur web};
+    \draw[fl] ([yshift=7pt]c0.east) -- node[above] {mesures, état} ([yshift=7pt]io.west);
+    \draw[fl=dashed, red!75!black] ([yshift=-7pt]io.west) -- node[below] {commandes} ([yshift=-7pt]c0.east);
+    \draw[fl] ([yshift=7pt]io.east) -- node[above] {mesures, état} ([yshift=7pt]pg.west);
+    \draw[fl=dashed, red!75!black] ([yshift=-7pt]pg.west) -- node[below] {commandes} ([yshift=-7pt]io.east);
+    \node[align=center] at (3.4,-2.75) {MQTT chiffré (TLS)\\port 8883};
+    \node[align=center] at (10.05,-2.75) {MQTT sur WebSocket chiffré\\port 443};
+  \end{tikzpicture}
+  \caption{Du nœud au tableau de bord. La carte publie dans des \emph{flux} ; la page s'y abonne.}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Flux échangés avec Adafruit IO}
+  \begin{tabularx}{\linewidth}{@{}P{4.6cm}P{2.9cm}Y@{}}
+    \toprule
+    \textbf{Flux} & \textbf{Sens} & \textbf{Contenu et rythme} \\
+    \midrule
+    \texttt{ventilateur-mesures} & ESP32 vers page & Message groupé (JSON) toutes les 4\,s, et aussitôt si l'état change \\
+    \texttt{ventilateur-indice} & ESP32 vers page & Indice maximal, une fois par minute \\
+    \texttt{ventilateur-etat} & ESP32 vers page & \textbf{Alerte} : nouvel état et critère dépassé, à chaque changement \\
+    \texttt{ventilateur-commandes} & page vers ESP32 & Pause, reprise ou nouveau seuil \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\begin{lstlisting}[caption={Forme d'un message de mesures (valeurs d'illustration, spectre abrégé)}]
+{"e":"NORMAL","c":"","i":0.47,"r":0.24,"v":0.47,"a":0.21,"f":90,"g":0.0210,
+ "q":0,"ms":28,"s":1.00,"on":1,"x":"z","b":[...32 valeurs...],"m":[...32 valeurs...]}
+\end{lstlisting}
+
+Il contient l'état (\texttt{e}), l'indice (\texttt{i}), les trois critères de détection (\texttt{r}, \texttt{v}, \texttt{a}), la fréquence dominante (\texttt{f}), l'intensité (\texttt{g}), le seuil (\texttt{s}) et le spectre (\texttt{b}) avec sa limite (\texttt{m}).
+
+\textbf{Respect de l'offre gratuite.} Adafruit IO accepte 30 données par minute \cite{aio}. Nous en envoyons 16 en temps normal. Le programme se limite à 27 par minute, pour garder de la place aux commandes.
+
+\textbf{Gain du calcul local.} Envoyer les mesures brutes demanderait $1000 \times 3 \times 2$ octets par seconde, soit 360\,ko par minute. Nos 15 messages, d'environ 420 octets chacun, font 6,3\,ko par minute. Le flux d'alerte seul serait encore plus léger : la comparaison complète est dans le compte rendu S5.
+
+\section{Fiabilité et sécurité}
+
+\begin{itemize}
+  \item \textbf{Deux cœurs :} l'un mesure et détecte, l'autre gère le réseau. La détection est conçue pour continuer si le Wi-Fi est coupé.
+  \item \textbf{Réseau lent :} les mesures les plus anciennes sont abandonnées, les plus récentes gardées.
+  \item \textbf{Reconnexion :} après un échec, la carte réessaie après 5\,s, puis de moins en moins souvent, jusqu'à une fois par minute.
+  \item \textbf{Chiffrement :} la liaison utilise TLS et la carte vérifie le certificat du serveur.
+  \item \textbf{Identifiants :} la clé et le mot de passe du Wi-Fi sont dans un fichier séparé, exclu du dépôt.
+\end{itemize}
+
+\section{Essai chiffré avec la carte}
+
+\begin{table}[H]
+  \centering
+  \caption{Essai de 90\,s du 25 décembre 2026, Wi-Fi 2,4\,GHz partagé par un téléphone (\texttt{journal\_essai.txt})}
+  \begin{tabularx}{0.9\linewidth}{@{}P{5.6cm}Y@{}}
+    \toprule
+    \textbf{Grandeur} & \textbf{Résultat} \\
+    \midrule
+    Connexion au Wi-Fi & 3,8\,s après le démarrage \\
+    Connexion à Adafruit IO & 5,0\,s après le démarrage \\
+    Fenêtres analysées & 164 : 4 au démarrage, puis 160 à l'état « Normal » \\
+    Lectures du capteur ratées & 0 \\
+    Pertes de connexion signalées & 0 \\
+    Calcul par fenêtre & 28,0\,ms, contre 24,6\,ms sans le réseau \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Le réseau n'a donc presque pas ralenti la détection.
+
+\section{Limites et suite}
+
+\begin{itemize}
+  \item \textbf{Régularité :} dans la vidéo, deux messages sont séparés de 4 à 11\,s, au lieu de 4\,s. La cause reste à chercher.
+  \item \textbf{Coupure du Wi-Fi :} la reconnexion est programmée, mais pas encore essayée avec la carte.
+  \item \textbf{Délai :} le temps entre une anomalie et son affichage reste à mesurer.
+  \item \textbf{Durée :} un essai de plusieurs heures est nécessaire pour juger la stabilité.
+\end{itemize}
+
+Ces points sont au programme de la campagne de mesures (S6). \textbf{Semaine suivante (S4) :} vérifier avec la carte l'historique et les commandes du tableau de bord.
+
+\begin{thebibliography}{9}\raggedright
+  \bibitem{aio} Adafruit, \emph{Welcome to Adafruit IO}. \url{https://learn.adafruit.com/welcome-to-adafruit-io}
+  \bibitem{aiomqtt} Adafruit, \emph{Adafruit IO MQTT API}. \url{https://io.adafruit.com/api/docs/mqtt}
+\end{thebibliography}
+\end{document}
