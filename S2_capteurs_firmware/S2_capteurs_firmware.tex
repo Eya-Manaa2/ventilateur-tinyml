@@ -1,0 +1,735 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=2cm,top=2.2cm,bottom=2.2cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx,float,xcolor,enumitem,textcomp}
+\usepackage{caption}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{listings}
+\usepackage{titling,sectsty}
+\usepackage{hyperref}
+\definecolor{bleufonce}{RGB}{0,51,120}
+\hypersetup{colorlinks=true,linkcolor=bleufonce,citecolor=bleufonce,urlcolor=bleufonce}
+\allsectionsfont{\color{bleufonce}}
+\setlength{\droptitle}{-1.6cm}
+\predate{\begin{center}\normalsize}\postdate{\par\end{center}\vspace{-0.6cm}}
+
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+\frenchsetup{StandardLists=true,og=«,fg=»}
+\setlist[itemize]{label=\textbullet,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{itemsep=2pt,topsep=3pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.15}
+\lstset{basicstyle=\ttfamily\footnotesize,frame=single,framerule=0.4pt,columns=fullflexible,keepspaces=true,
+  keywordstyle=\color{bleufonce}\bfseries,commentstyle=\color{green!40!black},captionpos=b,aboveskip=8pt,belowskip=6pt}
+\renewcommand{\lstlistingname}{Extrait}
+\AtBeginDocument{\renewcommand{\tablename}{Tableau}\renewcommand{\figurename}{Figure}}
+
+\title{Compte rendu S2\\[4pt] Capteurs et firmware du nœud\\[8pt]
+  \large Détection d'anomalies sur un mini-ventilateur par TinyML (sujet n\textsuperscript{o}\,9)}
+\author{Eya Manaa \and Mariem El Fahem}
+\date{26 décembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Le capteur est câblé et le firmware fonctionne. L'ESP32 mesure les vibrations 1000 fois par seconde sur 3 axes. Par fenêtre de 512 mesures, soit environ 0,5\,s, il calcule leur intensité et leur fréquence. Le montage distingue déjà un ventilateur qui tourne, avec une raie vers 90\,Hz, d'un ventilateur bloqué.
+\end{abstract}
+\section{Avancement}
+
+\begin{table}[H]
+  \centering
+  \caption{État des tâches de la semaine}
+  \begin{tabularx}{\linewidth}{@{}P{5cm}cY@{}}
+    \toprule
+    \textbf{Tâche} & \textbf{État} & \textbf{Vérification} \\
+    \midrule
+    Câbler le capteur & Fait & Il répond à l'adresse 0x68, la valeur attendue \cite{mpu} \\
+    Fixer le ventilateur & Fait & Ventilateur et plaque d'essai maintenus par du ruban adhésif \\
+    Mesurer à cadence fixe & Fait & 1000 mesures par seconde, réglées par l'horloge de l'ESP32 \\
+    Calculer intensité et spectre & Fait & Raie nette vers 90\,Hz quand le ventilateur tourne \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Câblage}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[font=\small, broche/.style={fill=white, draw, minimum width=1.75cm, minimum height=0.5cm, inner sep=1pt}]
+    \draw[fill=blue!3] (0,0) rectangle (3.5,3.7); \node at (1.45,3.35) {\textbf{MPU6050}};
+    \draw[fill=blue!10] (6.6,0) rectangle (11.0,3.7); \node at (8.8,3.35) {\textbf{ESP32}};
+    \draw[fill=blue!3] (13.9,0.7) rectangle (17,3.0); \node at (15.65,2.7) {\textbf{Ventilateur}};
+    \foreach \y/\a/\b/\c/\r in {2.7/VCC/3V3/red/alimentation, 2.0/GND/GND/black/masse, 1.3/SDA/GPIO 21/blue/données I2C, 0.6/SCL/GPIO 22/green!50!black/horloge I2C}{
+      \node[broche] (l) at (2.75,\y) {\a}; \node[broche] (r) at (7.5,\y) {\b};
+      \draw[\c, line width=1.6pt] (l.east) -- node[above, font=\footnotesize, inner sep=1.5pt] {\r} (r.west);}
+    \foreach \y/\a/\b/\c in {2.0/V5/+/red, 1.3/GND/{\,--\,}/black}{
+      \node[broche, minimum width=1.2cm] (l) at (10.4,\y) {\a}; \node[broche, minimum width=0.8cm] (r) at (14.2,\y) {\b};
+      \draw[\c, line width=1.6pt] (l.east) -- (r.west);}
+  \end{tikzpicture}
+  \caption{Schéma de câblage. Le capteur utilise 4 fils ; le ventilateur est alimenté par la carte.}
+\end{figure}
+
+
+Le capteur n'est pas collé sur le ventilateur : les deux sont fixés côte à côte. La plaque d'essai transmet les vibrations du ventilateur au capteur (figure~\ref{fig:montage}).
+
+\subsection{Firmware}
+
+Le programme \texttt{etape2\_vibrations} répète la même boucle :
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[font=\small, node distance=0.65cm,
+      b/.style={draw, thick, align=center, minimum height=1.55cm, minimum width=3.6cm},
+      fl/.style={-{Stealth[length=7pt]}, very thick}]
+    \node[b] (a) {\textbf{1. Mesurer}\\512 points\\sur 3 axes};
+    \node[b, right=of a] (c) {\textbf{2. Centrer}\\retirer la moyenne,\\donc la gravité};
+    \node[b, right=of c] (d) {\textbf{3. Calculer}\\intensité (RMS)\\et spectre (FFT)};
+    \node[b, right=of d] (e) {\textbf{4. Afficher}\\RMS et fréquence\\sur le port série};
+    \draw[fl] (a)--(c); \draw[fl] (c)--(d); \draw[fl] (d)--(e);
+  \end{tikzpicture}
+  \caption{Boucle du firmware}
+\end{figure}
+
+% Figure annotée : les coordonnées sont en pixels de la photo montage.jpg (1250 x 728).
+\begin{figure}[tb]
+  \centering
+  \begin{tikzpicture}[x=0.0092cm, y=-0.0092cm, font=\footnotesize,
+      cadre/.style={draw=#1, very thick, rounded corners=2pt},
+      et/.style={draw=#1, fill=white, very thick, rounded corners=2pt, align=center, inner sep=3.5pt},
+      fl/.style={draw=#1, very thick, -{Stealth}}]
+    \begin{scope}
+      \clip (0,0) rectangle (1250,728);
+      \node[anchor=north west, inner sep=0pt] at (0,0) {\includegraphics[width=11.5cm]{montage.jpg}};
+    \end{scope}
+    \draw[cadre=blue] (545,95) rectangle (1008,338);
+    \node[et=blue, anchor=west] (e) at (1290,215) {\textbf{ESP32}\\calcul et Wi-Fi}; \draw[fl=blue] (e.west) -- (1010,215);
+    \draw[cadre=green!50!black] (355,358) rectangle (553,508);
+    \node[et=green!50!black, anchor=east] (m) at (-40,430) {\textbf{MPU6050}\\accéléromètre}; \draw[fl=green!50!black] (m.east) -- (353,430);
+    \draw[cadre=red] (718,330) rectangle (1020,618);
+    \node[et=red, anchor=west] (v) at (1290,430) {\textbf{Ventilateur}\\5\,V, 40\,mm}; \draw[fl=red] (v.west) -- (1022,430);
+    \node[et=orange!90!black, anchor=west] (r) at (1290,620) {\textbf{Ruban adhésif}\\fixation}; \draw[fl=orange!90!black] (r.west) -- (1075,555);
+  \end{tikzpicture}
+  \caption{Montage du nœud. La fixation a ensuite été renforcée avec du ruban sur la plaque et le cadre.}
+  \label{fig:montage}
+\end{figure}
+
+L'intensité est la valeur efficace (RMS) de chaque axe, avec $N = 512$ mesures et $\bar{x}$ leur moyenne :
+\[ x_{\mathrm{RMS}} = \sqrt{\frac{1}{N}\sum_{k=1}^{N}\left(x_k-\bar{x}\right)^2} \]
+La fréquence dominante est la plus haute raie du spectre. Deux fréquences voisines sont séparées si elles diffèrent d'au moins $1000/512 \approx 1{,}95$\,Hz.
+
+\begin{table}[H]
+  \centering
+  \caption{Réglages du MPU6050}
+  \begin{tabularx}{\linewidth}{@{}P{3.4cm}P{3.6cm}Y@{}}
+    \toprule
+    \textbf{Réglage} & \textbf{Valeur} & \textbf{Raison} \\
+    \midrule
+    Plage de mesure & $\pm 4\,g$ (8192 pas par $g$) & De la marge, tout en restant précis sur de petites vibrations \\
+    Cadence & 1000\,Hz & Maximum de l'accéléromètre ; permet d'observer jusqu'à 500\,Hz \\
+    Filtre passe-bas & 184\,Hz & Garde les vibrations principales, atténue le bruit rapide \\
+    Bus I2C & 400\,kHz & Lecture des 3 axes en moins de 1\,ms \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}[language=C++, caption={Mesure d'une fenêtre à cadence fixe. Chaque mesure attend son instant exact.}]
+uint32_t t = micros();
+for (int k = 0; k < N; k++) {
+  while ((uint32_t)(micros() - t) < PERIOD_US) { }   // 1000 us
+  t += PERIOD_US;
+  float x, y, z;
+  if (!readAccel(x, y, z)) { x = y = z = 0; }
+  ax[k] = x; ay[k] = y; az[k] = z;
+}
+\end{lstlisting}
+\end{minipage}
+
+\subsection{Premières mesures}
+
+En marche, une raie nette apparaît vers 90\,Hz : c'est la vibration liée à la rotation. Quand le ventilateur est bloqué, elle disparaît.
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.98\linewidth, height=5.6cm, ymode=log, xmin=0, xmax=500, ymin=0.003, ymax=300,
+      xlabel={Fréquence (Hz)}, ylabel={Amplitude (m$g$)}, axis lines=left, ymajorgrids,
+      major grid style={gray!20}, legend style={draw=none, at={(0.99,1.0)}, anchor=north east}, legend cell align=left]
+      \addplot[blue, thick] table {
+f a
+3.9 0.6884
+5.9 0.8107
+7.8 0.7598
+9.8 0.8434
+11.7 0.8870
+13.7 0.8487
+15.6 0.8633
+17.6 0.8178
+19.5 0.7124
+21.5 0.7964
+23.4 0.8452
+25.4 0.8186
+27.3 0.9336
+29.3 0.8078
+31.2 0.9108
+33.2 0.7809
+35.2 0.7794
+37.1 0.8871
+39.1 0.8358
+41.0 0.8456
+43.0 0.7640
+44.9 0.7480
+46.9 0.7318
+48.8 0.8079
+50.8 0.7708
+52.7 0.7184
+54.7 0.8216
+56.6 0.9301
+58.6 0.9042
+60.5 0.7778
+62.5 0.8652
+64.5 0.7490
+66.4 0.7656
+68.4 0.8441
+70.3 0.7884
+72.3 0.7570
+74.2 0.6823
+76.2 0.7766
+78.1 0.8821
+80.1 0.7782
+82.0 0.7160
+84.0 1.8788
+85.9 15.3430
+87.9 20.1891
+89.8 6.2499
+91.8 1.3159
+93.8 0.8327
+95.7 0.7172
+97.7 0.8146
+99.6 0.7252
+101.6 0.8645
+103.5 0.7593
+105.5 0.7257
+107.4 0.7524
+109.4 0.7845
+111.3 0.6792
+113.3 0.6034
+115.2 0.6496
+117.2 0.6178
+119.1 0.7309
+121.1 0.8275
+123.0 0.7828
+125.0 0.6483
+127.0 0.7086
+128.9 0.7989
+130.9 0.7410
+132.8 0.6787
+134.8 0.6882
+136.7 0.6149
+138.7 0.6502
+140.6 0.5973
+142.6 0.6404
+144.5 0.6582
+146.5 0.7617
+148.4 0.7198
+150.4 0.6659
+152.3 0.6579
+154.3 0.6967
+156.2 0.6956
+158.2 0.7697
+160.2 0.7211
+162.1 0.6234
+164.1 0.6312
+166.0 0.7694
+168.0 0.7784
+169.9 0.7564
+171.9 1.5310
+173.8 4.6803
+175.8 4.1450
+177.7 1.1525
+179.7 0.8114
+181.6 0.5961
+183.6 0.5933
+185.5 0.6397
+187.5 0.6687
+189.5 0.6424
+191.4 0.5754
+193.4 0.5792
+195.3 0.5916
+197.3 0.6365
+199.2 0.5268
+201.2 0.5169
+203.1 0.6487
+205.1 0.5760
+207.0 0.5325
+209.0 0.6010
+210.9 0.5932
+212.9 0.5161
+214.8 0.5257
+216.8 0.6343
+218.8 0.5807
+220.7 0.4306
+222.7 0.5120
+224.6 0.4943
+226.6 0.4988
+228.5 0.5421
+230.5 0.5436
+232.4 0.5648
+234.4 0.5119
+236.3 0.4244
+238.3 0.4239
+240.2 0.4291
+242.2 0.4418
+244.1 0.4135
+246.1 0.4570
+248.0 0.4332
+250.0 0.5318
+252.0 0.5131
+253.9 0.4454
+255.9 0.4177
+257.8 0.4454
+259.8 0.5811
+261.7 0.8276
+263.7 0.7159
+265.6 0.5877
+267.6 0.5669
+269.5 0.4188
+271.5 0.3503
+273.4 0.3907
+275.4 0.4566
+277.3 0.4354
+279.3 0.3705
+281.2 0.2846
+283.2 0.3394
+285.2 0.3400
+287.1 0.3597
+289.1 0.3903
+291.0 0.3581
+293.0 0.3284
+294.9 0.3252
+296.9 0.3128
+298.8 0.2844
+300.8 0.3519
+302.7 0.4447
+304.7 0.4163
+306.6 0.3655
+308.6 0.2664
+310.5 0.2502
+312.5 0.2793
+314.5 0.3201
+316.4 0.3116
+318.4 0.2819
+320.3 0.2525
+322.3 0.2655
+324.2 0.2947
+326.2 0.2693
+328.1 0.2502
+330.1 0.2487
+332.0 0.2244
+334.0 0.2170
+335.9 0.2291
+337.9 0.2328
+339.8 0.2632
+341.8 0.2460
+343.8 0.2274
+345.7 0.2866
+347.7 0.9520
+349.6 0.9692
+351.6 0.3968
+353.5 0.2880
+355.5 0.2291
+357.4 0.2451
+359.4 0.2345
+361.3 0.1879
+363.3 0.1978
+365.2 0.1986
+367.2 0.1598
+369.1 0.1689
+371.1 0.1767
+373.0 0.1718
+375.0 0.1841
+377.0 0.1706
+378.9 0.1747
+380.9 0.1723
+382.8 0.1591
+384.8 0.1458
+386.7 0.1256
+388.7 0.1685
+390.6 0.1399
+392.6 0.1297
+394.5 0.1254
+396.5 0.1290
+398.4 0.1468
+400.4 0.1343
+402.3 0.1262
+404.3 0.1237
+406.2 0.1122
+408.2 0.1057
+410.2 0.1006
+412.1 0.0934
+414.1 0.0963
+416.0 0.1039
+418.0 0.0935
+419.9 0.1166
+421.9 0.1094
+423.8 0.1020
+425.8 0.0835
+427.7 0.0803
+429.7 0.0812
+431.6 0.0719
+433.6 0.1079
+435.5 0.1787
+437.5 0.0975
+439.5 0.0727
+441.4 0.0808
+443.4 0.0827
+445.3 0.0690
+447.3 0.0711
+449.2 0.0636
+451.2 0.0583
+453.1 0.0617
+455.1 0.0547
+457.0 0.0542
+459.0 0.0427
+460.9 0.0424
+462.9 0.0425
+464.8 0.0385
+466.8 0.0428
+468.8 0.0330
+470.7 0.0416
+472.7 0.0318
+474.6 0.0325
+476.6 0.0663
+478.5 0.0351
+480.5 0.0272
+482.4 0.0206
+484.4 0.0224
+486.3 0.0210
+488.3 0.0168
+490.2 0.0124
+492.2 0.0201
+494.1 0.0349
+496.1 0.0210
+498.0 0.0059
+500.0 0.0048
+};
+      \addlegendentry{Ventilateur en marche}
+      \addplot[red] table {
+f a
+3.9 0.8133
+5.9 0.7691
+7.8 0.8251
+9.8 0.8114
+11.7 0.7592
+13.7 0.7948
+15.6 0.8220
+17.6 0.8041
+19.5 0.7287
+21.5 0.7771
+23.4 0.8384
+25.4 0.8780
+27.3 0.9182
+29.3 0.9677
+31.2 1.2656
+33.2 1.1333
+35.2 0.9464
+37.1 0.8522
+39.1 0.8787
+41.0 0.8492
+43.0 0.8013
+44.9 0.7708
+46.9 0.6435
+48.8 0.8016
+50.8 0.8342
+52.7 0.8650
+54.7 0.7861
+56.6 0.7925
+58.6 0.8973
+60.5 1.0070
+62.5 1.0393
+64.5 1.0253
+66.4 0.8842
+68.4 0.9106
+70.3 0.8179
+72.3 0.8063
+74.2 0.8245
+76.2 0.7306
+78.1 0.7628
+80.1 0.7538
+82.0 0.7574
+84.0 0.8512
+85.9 0.8624
+87.9 0.8400
+89.8 1.0021
+91.8 1.0014
+93.8 0.9310
+95.7 0.8943
+97.7 0.9352
+99.6 1.1532
+101.6 0.9924
+103.5 0.8312
+105.5 0.8517
+107.4 0.7958
+109.4 0.7611
+111.3 0.7355
+113.3 0.7694
+115.2 0.6939
+117.2 0.7950
+119.1 0.8895
+121.1 0.9196
+123.0 0.9235
+125.0 0.9665
+127.0 0.8893
+128.9 1.0581
+130.9 1.0519
+132.8 0.9592
+134.8 0.9616
+136.7 0.9527
+138.7 0.7930
+140.6 0.8050
+142.6 0.8011
+144.5 0.7461
+146.5 0.7419
+148.4 0.8145
+150.4 0.7697
+152.3 0.8525
+154.3 0.8278
+156.2 0.9993
+158.2 0.8898
+160.2 0.8782
+162.1 0.8738
+164.1 0.8102
+166.0 0.8970
+168.0 0.9449
+169.9 0.8060
+171.9 0.7791
+173.8 0.8323
+175.8 0.8606
+177.7 0.7928
+179.7 0.8559
+181.6 0.7049
+183.6 0.7494
+185.5 0.8665
+187.5 0.8580
+189.5 0.7871
+191.4 0.8177
+193.4 0.7741
+195.3 0.8196
+197.3 0.8190
+199.2 0.9180
+201.2 0.8649
+203.1 0.8691
+205.1 0.8436
+207.0 0.8594
+209.0 0.9041
+210.9 0.8847
+212.9 0.8036
+214.8 0.7579
+216.8 0.7699
+218.8 0.6829
+220.7 0.8728
+222.7 0.9006
+224.6 0.9653
+226.6 0.8002
+228.5 0.8841
+230.5 1.3309
+232.4 0.9904
+234.4 1.0198
+236.3 1.0980
+238.3 0.9909
+240.2 1.1182
+242.2 1.0588
+244.1 0.9866
+246.1 0.7996
+248.0 0.9009
+250.0 0.7997
+252.0 1.1124
+253.9 0.8376
+255.9 1.0546
+257.8 0.8562
+259.8 0.7351
+261.7 0.7772
+263.7 0.6785
+265.6 0.5857
+267.6 0.7481
+269.5 0.7212
+271.5 0.5689
+273.4 0.6897
+275.4 0.6472
+277.3 0.5662
+279.3 0.5379
+281.2 0.6155
+283.2 0.6186
+285.2 0.5612
+287.1 0.5095
+289.1 0.5252
+291.0 0.4729
+293.0 0.4566
+294.9 0.4450
+296.9 0.4255
+298.8 0.3967
+300.8 0.4098
+302.7 0.4390
+304.7 0.4568
+306.6 0.4290
+308.6 0.4678
+310.5 0.3919
+312.5 0.3658
+314.5 0.3564
+316.4 0.3450
+318.4 0.3846
+320.3 0.3327
+322.3 0.3420
+324.2 0.3366
+326.2 0.3202
+328.1 0.3344
+330.1 0.3178
+332.0 0.3434
+334.0 0.3686
+335.9 0.3594
+337.9 0.3667
+339.8 0.3762
+341.8 0.3651
+343.8 0.3239
+345.7 0.3211
+347.7 0.3394
+349.6 0.3177
+351.6 0.3724
+353.5 0.3107
+355.5 0.3220
+357.4 0.3014
+359.4 0.3189
+361.3 0.3204
+363.3 0.3317
+365.2 0.2754
+367.2 0.3119
+369.1 0.3347
+371.1 0.2823
+373.0 0.2937
+375.0 0.3095
+377.0 0.2617
+378.9 0.2452
+380.9 0.2323
+382.8 0.2232
+384.8 0.2295
+386.7 0.2192
+388.7 0.2225
+390.6 0.2142
+392.6 0.2345
+394.5 0.1978
+396.5 0.2075
+398.4 0.2056
+400.4 0.2431
+402.3 0.2162
+404.3 0.2072
+406.2 0.2115
+408.2 0.2043
+410.2 0.1836
+412.1 0.1604
+414.1 0.1686
+416.0 0.1452
+418.0 0.1548
+419.9 0.1543
+421.9 0.1647
+423.8 0.1578
+425.8 0.1695
+427.7 0.1425
+429.7 0.1546
+431.6 0.1462
+433.6 0.1595
+435.5 0.1331
+437.5 0.1397
+439.5 0.1174
+441.4 0.1320
+443.4 0.1352
+445.3 0.1157
+447.3 0.1065
+449.2 0.1133
+451.2 0.1004
+453.1 0.1106
+455.1 0.0889
+457.0 0.0989
+459.0 0.0864
+460.9 0.0953
+462.9 0.1016
+464.8 0.0816
+466.8 0.0827
+468.8 0.0818
+470.7 0.0725
+472.7 0.0733
+474.6 0.0695
+476.6 0.0561
+478.5 0.0539
+480.5 0.0415
+482.4 0.0307
+484.4 0.0295
+486.3 0.0310
+488.3 0.0279
+490.2 0.0277
+492.2 0.0269
+494.1 0.0346
+496.1 0.0266
+498.0 0.0097
+500.0 0.0075
+};
+      \addlegendentry{Ventilateur bloqué}
+      \node[anchor=south, font=\small\bfseries, text=blue] at (axis cs:88,24) {rotation : 88\,Hz};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Spectre des vibrations, 3 axes réunis, échelle logarithmique. Médiane de 20 fenêtres en marche et de 60 fenêtres bloqué.}
+\end{figure}
+
+\begin{table}[H]
+  \centering
+  \caption{Mesures du 25 décembre 2026 : médiane et, entre crochets, plage contenant 90\,\% des fenêtres}
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    \textbf{Ventilateur} & \textbf{Fenêtres} & \textbf{Intensité, axe $z$ (m$g$)} & \textbf{Fréquence dominante (Hz)} \\
+    \midrule
+    En marche & 400 & 18 \,[9 ; 38] & 90 \,[76 ; 100] \\
+    Bloqué & 60 & 10 \,[5 ; 12] & 223 \,[140 ; 246] \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+L'intensité seule ne suffit pas : les deux plages se recouvrent. La fréquence sépare bien les deux états, d'où l'intérêt du spectre.
+
+\section{Difficultés}
+
+\begin{table}[H]
+  \centering
+  \caption{Difficultés rencontrées et réponses}
+  \begin{tabularx}{\linewidth}{@{}P{5.6cm}Y@{}}
+    \toprule
+    \textbf{Difficulté} & \textbf{Réponse} \\
+    \midrule
+    ESP32 trop large pour la plaque d'essai & Carte placée hors de la plaque et reliée par des fils mâle-femelle \\
+    Fixation peu rigide : l'intensité change dès que le montage bouge & Ruban ajouté sur la plaque et le cadre. Après un déplacement, il faut refaire les mesures de référence \\
+    Ventilateur long à prendre sa vitesse & Attendre quelques minutes avant de mesurer \\
+    Quelques lectures du capteur échouées & Fenêtres concernées écartées des données \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\section{Plan de la semaine suivante (S3)}
+
+\begin{enumerate}
+  \item Connecter l'ESP32 au Wi-Fi, puis à la plateforme Adafruit IO par MQTT.
+  \item Envoyer les résultats toutes les 4\,s, sans perturber la mesure à 1000\,Hz.
+  \item Vérifier la réception des messages et en garder des captures.
+\end{enumerate}
+
+\begin{thebibliography}{9}\raggedright
+  \bibitem{mpu} InvenSense, \emph{MPU-6000 and MPU-6050 Register Map and Descriptions}. \url{https://shop.cpu.com.tw/upload/2013/03/RM-MPU-6000A.pdf}
+\end{thebibliography}
+\end{document}
