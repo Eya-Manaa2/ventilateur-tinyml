@@ -1,0 +1,168 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[french]{babel}
+\usepackage[a4paper,margin=2cm,top=2.2cm,bottom=2.2cm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx,float,xcolor,enumitem,textcomp}
+\usepackage{caption}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage{listings}
+\usepackage{titling,sectsty}
+\usepackage{hyperref}
+\definecolor{bleufonce}{RGB}{0,51,120}
+\hypersetup{colorlinks=true,linkcolor=bleufonce,citecolor=bleufonce,urlcolor=bleufonce}
+\allsectionsfont{\color{bleufonce}}
+\setlength{\droptitle}{-1.6cm}
+\predate{\begin{center}\normalsize}\postdate{\par\end{center}\vspace{-0.6cm}}
+
+\captionsetup{font=small,labelfont=bf,skip=6pt}
+\frenchsetup{StandardLists=true,og=«,fg=»}
+\setlist[itemize]{label=\textbullet,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{itemsep=2pt,topsep=3pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{P}[1]{>{\raggedright\arraybackslash}p{#1}}
+\renewcommand{\arraystretch}{1.15}
+\lstset{basicstyle=\ttfamily\footnotesize,frame=single,framerule=0.4pt,columns=fullflexible,keepspaces=true,
+  keywordstyle=\color{bleufonce}\bfseries,commentstyle=\color{green!40!black},captionpos=b,aboveskip=8pt,belowskip=6pt}
+\renewcommand{\lstlistingname}{Extrait}
+\AtBeginDocument{\renewcommand{\tablename}{Tableau}\renewcommand{\figurename}{Figure}}
+
+\title{Compte rendu S1\\[4pt] Cahier des charges et architecture\\[8pt]
+  \large Détection d'anomalies sur un mini-ventilateur par TinyML (sujet n\textsuperscript{o}\,9)}
+\author{Eya Manaa \and Mariem El Fahem}
+\date{26 décembre 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Un petit ventilateur qui s'abîme vibre autrement. Notre système mesure ses vibrations, apprend à reconnaître le fonctionnement normal, puis signale tout écart. L'analyse se fait \textbf{directement sur l'ESP32} ; seuls les résultats et les alertes sont envoyés vers un tableau de bord.
+\end{abstract}
+\section{Cahier des charges}
+
+\textbf{Anomalie.} Vibration différente de celle du ventilateur en bon état : objet qui frotte sur les pales, pale déséquilibrée, ventilateur ralenti ou bloqué.
+
+\textbf{Indice d'anomalie.} Nombre calculé par l'ESP32 : faible si la vibration ressemble au fonctionnement normal, élevé sinon. Au-dessus d'un seuil, le système déclare une anomalie.
+
+\begin{table}[H]
+  \centering
+  \caption{Exigences et critères de vérification}
+  \begin{tabularx}{\linewidth}{@{}P{6.6cm}Y@{}}
+    \toprule
+    \textbf{Le système doit} & \textbf{Critère de vérification} \\
+    \midrule
+    Mesurer les vibrations sur 3 axes & 1000 mesures par seconde \\
+    Décider sur place, sans Internet & La détection continue si le Wi-Fi est coupé \\
+    Détecter les anomalies & Au moins 90\,\% des fenêtres anormales détectées \\
+    Limiter les fausses alertes & Au plus 5\,\% des fenêtres normales \\
+    Réagir vite & Anomalie déclarée par l'ESP32 en 3\,s au maximum \\
+    Afficher l'état à distance & « Normal » ou « Anomalie » sur le tableau de bord \\
+    Envoyer l'alerte & Message MQTT à chaque changement d'état \\
+    Suivre le fonctionnement & Un résumé des mesures toutes les 4\,s, jamais les données brutes \\
+    Recevoir des commandes & Pause de la surveillance et réglage du seuil \\
+    Justifier le seuil choisi & Courbe ROC : anomalies détectées selon les fausses alertes \\
+    Montrer l'intérêt du calcul local & Octets par heure et énergie, face à l'envoi des données brutes \\
+    Provoquer les défauts de façon répétable & Protocole écrit, avec un essai normal avant et après chaque défaut \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Une \emph{fenêtre} regroupe 512 mesures, soit environ 0,5\,s. Les valeurs chiffrées sont nos objectifs ; la campagne de mesures (S6) les vérifiera.
+
+\section{Architecture du système}
+
+Le capteur produit 3000 valeurs par seconde (3 axes à 1\,kHz). Les envoyer toutes chargerait inutilement le réseau. L'ESP32 les analyse donc sur place (figure~\ref{fig:archi}). L'alerte a son propre flux : elle part dès que l'état change. Un résumé part aussi toutes les 4\,s pour le tableau de bord : état, indice, intensité, fréquence dominante et spectre réduit.
+
+\begin{figure}[tb]
+  \centering
+  \begin{tikzpicture}[font=\small,
+      bloc/.style={draw, align=center, minimum height=1.35cm, fill=white, thick},
+      zone/.style={fill=blue!3},
+      fl/.style={-{Stealth[length=7pt]}, very thick}]
+    \draw[zone] (0,0) rectangle (17,4.0);
+    \node[anchor=north west] at (0.25,3.85) {\textbf{Nœud, à côté du ventilateur}};
+    \draw[zone] (0,-4.2) rectangle (17,-1.6);
+    \node[anchor=north west] at (0.25,-1.75) {\textbf{Plateforme Adafruit IO et page web}};
+    \node[bloc, minimum width=3.4cm] (v) at (2.1,1.7) {\textbf{Mini-ventilateur}\\vibre en tournant};
+    \node[bloc, minimum width=3.4cm] (m) at (7.3,1.7) {\textbf{MPU6050}\\accélération, 3 axes};
+    \node[bloc, align=left, minimum width=5.2cm, fill=blue!10, draw=black, inner sep=7pt] (e) at (13.9,1.95)
+      {\textbf{ESP32}\\1. mesure à 1\,kHz\\2. spectre des vibrations (FFT)\\3. écart au normal (TinyML)\\4. normal ou anomalie};
+    \node[bloc, minimum width=4.9cm] at (2.9,-3.2) {\textbf{Stockage}\\historique des mesures};
+    \node[bloc, minimum width=4.9cm] at (8.5,-3.2) {\textbf{Tableau de bord}\\état, spectre, alertes};
+    \node[bloc, minimum width=4.9cm] at (14.1,-3.2) {\textbf{Commandes}\\pause, seuil};
+    \draw[fl] (v) -- node[above]{vibrations} (m);
+    \draw[fl] (m.east) -- node[above]{I2C} (m.east -| e.west);
+    \draw[fl] (12.6,0 |- e.south) -- (12.6,-1.6);
+    \node[anchor=east] at (12.45,-0.8) {alertes et résumé (MQTT sur Wi-Fi)};
+    \draw[fl, dashed, red!75!black] (15.2,-1.6) -- (15.2,0 |- e.south);
+    \node[anchor=west] at (15.3,-0.8) {ordres};
+  \end{tikzpicture}
+  \caption{Schéma de blocs. Trait plein : mesures et alertes. Tirets rouges : commandes.}
+  \label{fig:archi}
+\end{figure}
+
+\section{Choix du matériel et des technologies}
+
+Le sujet impose l'ESP32, le MPU6050, le mini-ventilateur et le TinyML. Le tableau explique pourquoi ce matériel convient, et justifie nos propres choix face à une autre solution possible.
+
+\begin{table}[H]
+  \centering
+  \caption{Choix retenus et arguments}
+  \begin{tabularx}{\linewidth}{@{}P{2.6cm}P{3cm}YY@{}}
+    \toprule
+    \textbf{Besoin} & \textbf{Choix} & \textbf{Pourquoi} & \textbf{Autre solution, et sa limite} \\
+    \midrule
+    Calcul et réseau & ESP32 \cite{esp32} (imposé) & Jusqu'à 240\,MHz, 520\,Ko de SRAM, Wi-Fi intégré & Arduino Uno : 2\,Ko de mémoire et pas de Wi-Fi \\
+    Vibrations & MPU6050 \cite{mpu} (imposé) & Accélération sur 3 axes à 1\,kHz, 2 fils de données & Microphone : capte aussi le bruit de la pièce \\
+    Détection & Autoencodeur, appris sur le normal seul & Aucune panne n'est nécessaire pour l'entraîner & Classification : exige des exemples de chaque panne \\
+    Communication & MQTT sur Wi-Fi \cite{aiomqtt} & Messages légers, dans les deux sens & HTTP : la carte devrait interroger sans cesse le serveur pour recevoir un ordre \\
+    Plateforme & Adafruit IO, offre gratuite \cite{aio} & Stockage, MQTT et accès à distance, sans carte en plus & Raspberry Pi avec Grafana : plus libre et sans Internet, mais carte à acheter, installer et laisser allumée \\
+    Programmation & Arduino IDE, C++ & Bien documenté pour l'ESP32 & ESP-IDF : plus complet, mais plus long à prendre en main \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+Le choix d'Adafruit IO a un prix : la plateforme dépend d'Internet et limite le débit et la durée de stockage.
+
+\textbf{Vérification du débit.} L'offre gratuite accepte 30 données par minute, 10 flux et 30 jours de stockage \cite{aio}. Nous en utilisons 16 par minute : 15 messages de mesures et un point d'historique. Il en reste 14 pour les changements d'état.
+
+\section{Organisation du projet}
+
+\subsection{Dépôt Git}
+
+Le dépôt contient un dossier par semaine, avec le compte rendu (PDF et source LaTeX) et le code correspondant. Le fichier \texttt{README.md} présente le projet, le câblage et la mise en route. Les mots de passe et la clé Adafruit IO sont exclus du dépôt par le fichier \texttt{.gitignore}.
+
+\begin{table}[H]
+  \centering
+  \caption{Organisation du dépôt et étapes du projet}
+  \begin{tabularx}{\linewidth}{@{}P{5.2cm}Y@{}}
+    \toprule
+    \textbf{Dossier} & \textbf{Résultat attendu} \\
+    \midrule
+    \texttt{S1\_cahier\_des\_charges} & Exigences, architecture, choix argumentés \\
+    \texttt{S2\_capteurs\_firmware} & Capteur câblé, mesures à 1\,kHz, spectre \\
+    \texttt{S3\_communication} & Mesures reçues sur la page web par MQTT \\
+    \texttt{S4\_plateforme} & Stockage, tableau de bord et commandes \\
+    \texttt{S5\_ia\_embarquee} & Détection sur l'ESP32, courbe ROC, comparaison avec les données brutes \\
+    \texttt{S6\_mesures} & Campagne de mesures, résultats bruts et analyse \\
+    \bottomrule
+  \end{tabularx}
+\end{table}
+
+\subsection{Répartition des tâches}
+
+Nous avons choisi de travailler ensemble sur chaque partie : montage, programmes, tableau de bord, mesures et rédaction. Eya Manaa et Mariem El Fahem sont donc responsables de l'ensemble du projet.
+
+\begin{thebibliography}{9}\raggedright
+  \bibitem{esp32} Espressif, \emph{ESP32 Series Datasheet}. \url{https://documentation.espressif.com/esp32_datasheet_en.html}
+  \bibitem{mpu} InvenSense, \emph{MPU-6000 and MPU-6050 Register Map and Descriptions}. \url{https://shop.cpu.com.tw/upload/2013/03/RM-MPU-6000A.pdf}
+  \bibitem{aio} Adafruit, \emph{Welcome to Adafruit IO}. \url{https://learn.adafruit.com/welcome-to-adafruit-io}
+  \bibitem{aiomqtt} Adafruit, \emph{Adafruit IO MQTT API}. \url{https://io.adafruit.com/api/docs/mqtt}
+\end{thebibliography}
+\end{document}

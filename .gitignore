@@ -1,0 +1,11 @@
+# Mots de passe et clés : ne jamais déposer
+secrets.h
+
+# Fichiers temporaires
+__pycache__/
+*.aux
+*.log
+*.out
+*.toc
+*.synctex.gz
+build/
