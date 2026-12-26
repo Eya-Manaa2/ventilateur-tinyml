@@ -42,18 +42,43 @@
 \maketitle
 
 \begin{abstract}
-La chaîne fonctionne de l'ESP32 à la page web. Le 25 décembre 2026, la page a reçu en direct les messages de la carte et affiché les passages de « Normal » à « Anomalie », puis le retour à « Normal ». La carte est connectée 5,0\,s après son démarrage, et aucune coupure n'a été signalée pendant un essai de 90\,s. Le calcul local réduit environ 50 fois les données envoyées. La vidéo \texttt{reception\_messages.mp4}, jointe, montre les messages reçus.
+La chaîne fonctionne de l'ESP32 à la page web. Le 25 décembre 2026, la page a reçu en direct les messages de la carte et affiché les passages de « Normal » à « Anomalie », puis le retour à « Normal ». Les autres états (démarrage, pause, carte absente) ont été vus le 26 décembre. La carte est connectée 5,0\,s après son démarrage, et aucune coupure n'a été signalée pendant un essai de 90\,s. Le calcul local réduit environ 50 fois les données envoyées. La vidéo \texttt{reception\_messages.mp4}, jointe, montre les messages reçus.
 \end{abstract}
 \section{Preuve : messages reçus}
 
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.64\linewidth]{captures/reel_normal.png}
+Voici une capture réelle de chaque état, avec la vraie carte. Les images en taille réelle sont dans le dossier \texttt{captures}.
 
-  \vspace{5pt}
-  \includegraphics[width=0.495\linewidth]{captures/reel_anomalie.png}\hfill
-  \includegraphics[width=0.495\linewidth]{captures/reel_arrete.png}
-  \caption{Page web reliée à la carte, \textbf{mesures réelles} du 25 décembre 2026. En haut : état normal. En bas : une fréquence dépasse la limite apprise, puis ventilateur arrêté, ou presque. La mention « reçu il y a » donne l'âge du dernier message.}
+\begin{figure}[H]
+  \centering\small
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_demarrage.png}\\[2pt]
+    (a) Démarrage : le ventilateur prend sa vitesse (26 déc.)
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_normal.png}\\[2pt]
+    (b) Normal (25 déc.)
+  \end{minipage}
+
+  \vspace{7pt}
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_anomalie.png}\\[2pt]
+    (c) Anomalie : fréquence au-dessus de la limite (25 déc.)
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_arrete.png}\\[2pt]
+    (d) Anomalie : ventilateur arrêté, ou presque (25 déc.)
+  \end{minipage}
+
+  \vspace{7pt}
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_pause.png}\\[2pt]
+    (e) En pause, sur commande de la page (26 déc.)
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.492\linewidth}\centering
+    \includegraphics[width=\linewidth]{captures/reel_absente.png}\\[2pt]
+    (f) Carte absente : plus aucun message (26 déc.)
+  \end{minipage}
+  \caption{Les états affichés par la page web, captures réelles des 25 et 26 décembre 2026. La mention « reçu il y a » donne l'âge du dernier message.}
 \end{figure}
 
 \begin{figure}[H]
@@ -70,7 +95,7 @@ La chaîne fonctionne de l'ESP32 à la page web. Le 25 décembre 2026, la page a
       \draw[black, dashed, thick] (axis cs:-1,1) -- (axis cs:55,1) node[pos=0.86, above, font=\footnotesize] {seuil};
     \end{axis}
   \end{tikzpicture}
-  \caption{Les 11 messages lus à l'écran pendant les 53\,s de la vidéo. Chaque trait est un message reçu.}
+  \caption{Les 11 messages lus à l'écran pendant les 53\,s de la vidéo du 25 décembre. Chaque trait est un message reçu.}
 \end{figure}
 
 \section{Chaîne de communication}
